@@ -105,6 +105,7 @@ async function refresh() {
 
 function go(tab, arg) {
   state.tab = tab;
+  state.arg = arg;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo(0, 0);
   const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard };
@@ -113,6 +114,47 @@ function go(tab, arg) {
 }
 document.querySelectorAll("#tabs button").forEach((b) =>
   b.addEventListener("click", async () => { if (b.dataset.tab !== "neu") await refresh(); go(b.dataset.tab); }));
+
+// ------------------------------------------------------------------
+// Nach unten ziehen zum Aktualisieren
+// ------------------------------------------------------------------
+(() => {
+  const ind = h("div", { class: "ptr" }, "↓ Zum Aktualisieren ziehen");
+  document.body.append(ind);
+  const LIMIT = 80;
+  let startY = null, dist = 0, busy = false;
+  const loggedIn = () => !document.getElementById("tabs").hidden;
+  window.addEventListener("touchstart", (e) => {
+    if (busy || !loggedIn() || window.scrollY > 0 || e.touches.length !== 1) { startY = null; return; }
+    if (e.target.closest("input, textarea, select, #lightbox")) { startY = null; return; }
+    startY = e.touches[0].clientY; dist = 0;
+  }, { passive: true });
+  window.addEventListener("touchmove", (e) => {
+    if (startY == null) return;
+    dist = Math.max(0, e.touches[0].clientY - startY);
+    if (window.scrollY > 0) { dist = 0; }
+    const d = Math.min(dist, LIMIT * 1.5);
+    ind.style.transform = `translate(-50%, ${d - 40}px)`;
+    ind.style.opacity = Math.min(1, d / LIMIT);
+    ind.textContent = d >= LIMIT ? "↻ Loslassen zum Aktualisieren" : "↓ Zum Aktualisieren ziehen";
+  }, { passive: true });
+  window.addEventListener("touchend", async () => {
+    if (startY == null) return;
+    startY = null;
+    if (dist < LIMIT) { ind.style.opacity = 0; ind.style.transform = "translate(-50%, -40px)"; return; }
+    busy = true;
+    ind.textContent = "↻ Wird aktualisiert …";
+    ind.style.transform = "translate(-50%, 30px)";
+    try {
+      await refresh();
+      // Das Formular für neue Karten nicht leeren, sonst gehen Fotos verloren
+      if (state.tab !== "neu") go(state.tab, state.arg);
+      toast("Aktualisiert.", 1200);
+    } catch (err) { toast("Aktualisieren fehlgeschlagen."); }
+    busy = false;
+    ind.style.opacity = 0; ind.style.transform = "translate(-50%, -40px)";
+  });
+})();
 
 // ------------------------------------------------------------------
 // Kartenzeile (in allen Listen)
