@@ -123,6 +123,15 @@ drop policy if exists "karten löschen" on public.cards;
 create policy "karten löschen" on public.cards
   for delete to authenticated using (public.is_admin());
 
+-- API-Zugriff ausdrücklich freigeben (neue Projekte tun das nicht mehr automatisch).
+-- Wer was darf, regeln die Policies oben.
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.profiles to authenticated;
+grant all on public.profiles to service_role;
+grant select, insert, update, delete on public.cards to authenticated;
+grant all on public.cards to service_role;
+grant execute on function public.is_admin() to authenticated;
+
 -- ---------------------------------------------------------------
 -- Fotospeicher (privat, nur für angemeldete Nutzer)
 -- ---------------------------------------------------------------

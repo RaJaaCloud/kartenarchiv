@@ -19,7 +19,7 @@ Läuft im Handy-Browser und lässt sich zum Startbildschirm hinzufügen.
 ## Einrichtung
 1. Supabase-Projekt anlegen (Region Frankfurt), `supabase/schema.sql` im SQL Editor ausführen.
 2. Unter Authentication: E-Mail-Bestätigung ausschalten, Registrierung (Sign ups) ausschalten.
-3. Nutzer anlegen (Authentication → Add user, „Auto confirm“): E-Mail `<spitzname>@kartenarchiv.app`, Passwort `karten-<PIN>`.
+3. Nutzer anlegen (Authentication → Add user, „Auto confirm“): E-Mail `<spitzname>@kartenarchiv.app`, Passwort = 6-stellige PIN.
    Danach in `profiles` je eine Zeile mit `id`, `display_name` und `role` (`admin` oder `kind`).
 4. In `config.js` Project URL und anon key eintragen.
 5. GitHub Pages für den Branch `main` aktivieren.

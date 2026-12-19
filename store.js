@@ -11,8 +11,8 @@ function loginEmail(name) {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return `${slug}@${LOGIN_DOMAIN}`;
 }
-// Supabase verlangt mind. 6 Zeichen; so reicht auch eine 4-stellige PIN.
-const pinPassword = (pin) => `karten-${pin.trim()}`;
+// Die PIN ist das Passwort (Supabase verlangt mind. 6 Zeichen, also 6-stellige PIN).
+const pinPassword = (pin) => pin.trim();
 
 // Fotos vor dem Hochladen verkleinern (spart Speicher und Datenvolumen).
 export async function compressImage(file, maxSide = 1400, quality = 0.82) {
