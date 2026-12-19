@@ -61,6 +61,20 @@ def _score(q):
     return abs(r - RATIO), wdt, hgt
 
 
+def enhance(img):
+    """Dezent nachbessern: Schatten aufhellen, Kontrast lokal angleichen, leichter Weißabgleich."""
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    l, a, b = cv2.split(lab)
+    l = cv2.createCLAHE(clipLimit=1.6, tileGridSize=(8, 8)).apply(l)
+    # Mitteltöne leicht anheben (Gamma 0.92), Lichter bleiben erhalten
+    lut = np.array([min(255, int(((i / 255.0) ** 0.92) * 255 + 0.5)) for i in range(256)], dtype=np.uint8)
+    l = cv2.LUT(l, lut)
+    # halber Grauwelt-Weißabgleich gegen Gelbstich von Zimmerlicht
+    a = cv2.addWeighted(a, 1, np.full_like(a, 128), 0, (128 - float(a.mean())) * 0.15)
+    b = cv2.addWeighted(b, 1, np.full_like(b, 128), 0, (128 - float(b.mean())) * 0.15)
+    return cv2.cvtColor(cv2.merge([l, a, b]), cv2.COLOR_LAB2BGR)
+
+
 def warp(img, q, out_w=900):
     tl, tr, br, bl = q
     wdt = (np.linalg.norm(tr - tl) + np.linalg.norm(br - bl)) / 2
@@ -69,7 +83,7 @@ def warp(img, q, out_w=900):
     W = out_w if portrait else int(out_w * RATIO)
     H = int(out_w * RATIO) if portrait else out_w
     M = cv2.getPerspectiveTransform(q.astype('float32'), np.array([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], dtype='float32'))
-    out = cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC)
+    out = enhance(cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC))
     ok, buf = cv2.imencode('.jpg', out, [cv2.IMWRITE_JPEG_QUALITY, 88])
     return buf.tobytes() if ok else None
 
@@ -107,22 +121,15 @@ def crop_card(img_bytes, out_w=900):
     best = None
     for q, area in _quad_candidates(small):
         err, wdt, hgt = _score(q)
-        if err > 0.18:  # passt nicht zum Kartenformat
+        if err > 0.12:  # passt nicht zum Kartenformat
             continue
-        key = (round(err, 2), -area)
+        key = (-area, err)
         if best is None or key < best[0]:
             best = (key, q, wdt, hgt)
     if best is None:
         return None
     _, q, wdt, hgt = best
-    q = q / scale
-    portrait = hgt >= wdt
-    W = out_w if portrait else int(out_w * RATIO)
-    H = int(out_w * RATIO) if portrait else out_w
-    M = cv2.getPerspectiveTransform(q, np.array([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], dtype="float32"))
-    warped = cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC)
-    ok, buf = cv2.imencode(".jpg", warped, [cv2.IMWRITE_JPEG_QUALITY, 88])
-    return buf.tobytes() if ok else None
+    return warp(img, q / scale, out_w)
 
 
 if __name__ == "__main__":

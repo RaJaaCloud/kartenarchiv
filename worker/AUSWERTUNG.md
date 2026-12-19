@@ -20,7 +20,7 @@ Für den Zuschnitt einmal pro Lauf: `pip install -q opencv-python-headless numpy
    `python3 -I worker/karten.py zuschnitt <id> <seite> "x1 y1 x2 y2 x3 y3 x4 y4"` aufrufen
    (oben-links, oben-rechts, unten-rechts, unten-links). Ergebnis kurz prüfen.
 4. Ist die Karte auf dem Foto gar nicht vollständig zu sehen, nicht zuschneiden.
-Das Original bleibt im Speicher, sein Pfad steht in den Notizen.
+Beim Zuschneiden werden Helligkeit, Schatten und Farbstich dezent nachgebessert. Das Original bleibt im Speicher, sein Pfad steht in den Notizen.
 
 ## Ablauf pro Karte
 1. Fotos laden (Vorder- und Rückseite, ggf. Pack und Kassenbon) aus dem Bucket `karten`.

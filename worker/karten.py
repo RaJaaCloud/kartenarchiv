@@ -69,7 +69,9 @@ def cmd_update(card_id, payload):
 
 
 def _original(card, side):
-    p = card.get(f"{side}_path")
+    import re
+    m = re.search(rf"Originalfoto {side}: (\S+)", card.get("notes") or "")
+    p = m.group(1) if m else card.get(f"{side}_path")
     if not p:
         return None, None
     return p, req("GET", f"/storage/v1/object/karten/{p}", raw=True)
@@ -86,7 +88,7 @@ def cmd_zuschnitt(card_id, side=None, spec=None):
             p, data = _original(card, sd)
             if not data:
                 continue
-            if "zugeschnitten" in p:
+            if "zugeschnitten" in (card.get(f"{sd}_path") or ""):
                 print(f"{sd}: schon zugeschnitten ({p})")
                 continue
             z.grid_preview(data, os.path.join(d, f"{sd}-raster.jpg"))
