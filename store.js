@@ -6,6 +6,7 @@ const BUCKET = "karten";
 const PHOTO_FIELDS = ["front", "back", "pack", "receipt"];
 
 function loginEmail(name) {
+  if (name.includes("@")) return name.trim().toLowerCase(); // echte E-Mail-Adresse
   const slug = name.trim().toLowerCase()
     .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

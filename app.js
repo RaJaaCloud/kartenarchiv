@@ -463,7 +463,7 @@ function viewLogin() {
   } },
     h("div", { class: "big" }, "🃏"),
     h("h2", {}, "Willkommen!"),
-    h("label", {}, "Dein Name", h("input", { name: "name", autocomplete: "username", autocapitalize: "none", required: true })),
+    h("label", {}, "Dein Name oder E-Mail", h("input", { name: "name", autocomplete: "username", autocapitalize: "none", required: true })),
     h("label", {}, "PIN", h("input", { name: "pin", type: "password", inputmode: "numeric", autocomplete: "current-password", required: true })),
     err,
     h("button", { type: "submit", class: "primary" }, "Anmelden"));
