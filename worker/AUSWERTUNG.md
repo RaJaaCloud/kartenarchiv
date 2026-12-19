@@ -31,4 +31,4 @@ Zugriff über die Supabase-REST-API mit dem service_role-Schlüssel aus den Umge
 5. `number_sort` aus der Kartennummer setzen, `status = 'bewertet'`, `question = null`.
 
 ## Danach
-Kurze Zusammenfassung an Ralf: wie viele Karten bewertet, wie viele Rückfragen, Top-Funde.
+Kurze Zusammenfassung per Nachricht: wie viele Karten bewertet, wie viele Rückfragen, Top-Funde.
