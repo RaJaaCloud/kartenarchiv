@@ -167,7 +167,7 @@ function cardRow(c, { counts, rank } = {}) {
   const line2 = [c.set_name, c.card_number && `Nr. ${c.card_number}`, c.year].filter(Boolean).join(" · ");
   return h("button", { class: "row", onclick: () => go("karte", c.id) },
     rank ? h("span", { class: "rank" }, `${rank}.`) : null,
-    img,
+    h("span", { class: "cardframe thumbframe" }, img),
     h("div", { class: "row-main" },
       h("div", { class: "row-title" }, c.name || (c.status === "frage" ? "Unklar, bitte prüfen" : "Wird ausgewertet …")),
       h("div", { class: "row-sub" }, [t ? `${t.icon} ` : "", line2 || STATUS_LABEL[c.status]].join("")),
@@ -235,8 +235,8 @@ function viewTop() {
   const counts = dupCounts(state.cards);
   const ranked = state.cards.filter((c) => c.value_eur != null).sort((a, b) => b.value_eur - a.value_eur).slice(0, 100);
   $view.append(h("h2", { class: "page" }, "🏆 Die wertvollsten Karten"),
-    ranked.length ? ranked.map((c, i) => cardRow(c, { counts, rank: i + 1 }))
-      : h("p", { class: "empty" }, "Sobald Karten bewertet sind, erscheinen sie hier."));
+    h("div", {}, ranked.length ? ranked.map((c, i) => cardRow(c, { counts, rank: i + 1 }))
+      : h("p", { class: "empty" }, "Sobald Karten bewertet sind, erscheinen sie hier.")));
 }
 
 // ------------------------------------------------------------------
@@ -250,8 +250,8 @@ function viewDuplicates() {
   const counts = dupCounts(state.cards);
   $view.append(h("h2", { class: "page" }, "🔁 Doppelte Karten"),
     h("p", { class: "hint" }, "Diese Karten habt ihr mehrfach. Sie eignen sich am besten zum Tauschen oder Verkaufen."),
-    dups.length ? dups.map((g) => cardRow(sortCards(g)[0], { counts }))
-      : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt."));
+    h("div", {}, dups.length ? dups.map((g) => cardRow(sortCards(g)[0], { counts }))
+      : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt.")));
 }
 
 // ------------------------------------------------------------------
@@ -261,8 +261,8 @@ function viewQuestions() {
   const open = state.cards.filter((c) => c.status === "frage");
   $view.append(h("h2", { class: "page" }, "❓ Rückfragen"),
     h("p", { class: "hint" }, "Bei diesen Karten war die Erkennung nicht sicher. Öffne die Karte, trage Name oder Nummer ein und tippe auf „Speichern“."),
-    open.length ? open.map((c) => h("div", { class: "qa" }, h("p", { class: "q" }, c.question || "Bitte Name und Nummer prüfen."), cardRow(c)))
-      : h("p", { class: "empty" }, "Keine offenen Fragen. 👍"));
+    h("div", {}, open.length ? open.map((c) => h("div", { class: "qa" }, h("p", { class: "q" }, c.question || "Bitte Name und Nummer prüfen."), cardRow(c)))
+      : h("p", { class: "empty" }, "Keine offenen Fragen. 👍")));
 }
 
 // ------------------------------------------------------------------
@@ -371,7 +371,7 @@ async function viewCard(id) {
     const img = h("img", { alt: label });
     setImg(img, path);
     return h("figure", {},
-      path ? h("button", { type: "button", class: "imgbtn", onclick: () => lightbox(path) }, img) : h("div", { class: "nophoto" }, "kein Foto"),
+      path ? h("button", { type: "button", class: "imgbtn cardframe", onclick: () => lightbox(path) }, img) : h("div", { class: "nophoto" }, "kein Foto"),
       h("figcaption", {}, label));
   };
 
@@ -480,10 +480,10 @@ async function viewCard(id) {
         await store.deleteCard(c); await refresh(); toast("Gelöscht."); go("archiv");
       } }, "Karte löschen") : null));
 
-  $view.append(header,
+  $view.append(...[header,
     h("div", { class: "photos" }, photo("Vorderseite", "front"), photo("Rückseite", "back"),
       c.pack_path ? photo("Pack", "pack") : null, c.receipt_path ? photo("Kassenbon", "receipt") : null),
-    summary, form);
+    summary, form].filter(Boolean));
 }
 
 function fact(label, value, note) {
