@@ -1,0 +1,27 @@
+# Kartenarchiv
+
+Web-App für eine Familien-Kartensammlung (Pokémon, One Piece, Topps Match Attax).
+Läuft im Handy-Browser und lässt sich zum Startbildschirm hinzufügen.
+
+- **App:** statische Seite (`index.html`, `app.js`, `store.js`, `style.css`), gehostet auf GitHub Pages.
+- **Daten und Fotos:** Supabase (Postgres + Storage), Schema in `supabase/schema.sql`.
+- **Auswertung:** ein geplanter Claude-Lauf bestimmt und bewertet neue Karten, siehe `worker/AUSWERTUNG.md`.
+
+## Funktionen
+- Karte anlegen mit Foto Vorder- und Rückseite (Pflicht), Herkunft (Keine Angabe / Tausch / Kauf, Voreinstellung Keine Angabe), bei Kauf Preis, Datum, Foto vom Pack und vom Kassenbon.
+- Archiv sortiert nach Thema, Jahr, Kartennummer; Suche und Filter.
+- Doppelte und dreifache Karten werden markiert (2× orange, 3×+ rot) und eigens gelistet.
+- Rangliste der wertvollsten Karten.
+- Rückfragen von Claude, wenn eine Karte nicht sicher erkannt wurde.
+- Alle Felder manuell änderbar; Löschen nur für Admin.
+- Vorbereitet für Teil 2: Haken „Zum Verkauf vormerken“ und Wunschpreis.
+
+## Einrichtung
+1. Supabase-Projekt anlegen (Region Frankfurt), `supabase/schema.sql` im SQL Editor ausführen.
+2. Unter Authentication: E-Mail-Bestätigung ausschalten, Registrierung (Sign ups) ausschalten.
+3. Nutzer anlegen (Authentication → Add user, „Auto confirm“): E-Mail `<spitzname>@kartenarchiv.app`, Passwort `karten-<PIN>`.
+   Danach in `profiles` je eine Zeile mit `id`, `display_name` und `role` (`admin` oder `kind`).
+4. In `config.js` Project URL und anon key eintragen.
+5. GitHub Pages für den Branch `main` aktivieren.
+
+Ohne Eintrag in `config.js` läuft die App im Demo-Modus (Daten nur im Browser).

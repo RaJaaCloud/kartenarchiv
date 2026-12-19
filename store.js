@@ -1,0 +1,198 @@
+// Datenzugriff: Supabase (echt) oder lokaler Demo-Speicher.
+import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js";
+
+export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
+const BUCKET = "karten";
+const PHOTO_FIELDS = ["front", "back", "pack", "receipt"];
+
+function loginEmail(name) {
+  const slug = name.trim().toLowerCase()
+    .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${slug}@${LOGIN_DOMAIN}`;
+}
+// Supabase verlangt mind. 6 Zeichen; so reicht auch eine 4-stellige PIN.
+const pinPassword = (pin) => `karten-${pin.trim()}`;
+
+// Fotos vor dem Hochladen verkleinern (spart Speicher und Datenvolumen).
+export async function compressImage(file, maxSide = 1400, quality = 0.82) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close?.();
+  return await new Promise((res) => canvas.toBlob(res, "image/jpeg", quality));
+}
+
+// ------------------------------------------------------------------
+// Supabase
+// ------------------------------------------------------------------
+class SupabaseStore {
+  async init() {
+    const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+    this.sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true },
+    });
+    this.urlCache = new Map();
+    const { data } = await this.sb.auth.getSession();
+    return data.session ? await this.loadProfile(data.session.user) : null;
+  }
+
+  async loadProfile(user) {
+    const { data } = await this.sb.from("profiles").select("display_name, role").eq("id", user.id).maybeSingle();
+    this.user = { id: user.id, name: data?.display_name || user.email.split("@")[0], role: data?.role || "kind" };
+    return this.user;
+  }
+
+  async login(name, pin) {
+    const { data, error } = await this.sb.auth.signInWithPassword({ email: loginEmail(name), password: pinPassword(pin) });
+    if (error) throw new Error("Name oder PIN stimmt nicht.");
+    return await this.loadProfile(data.user);
+  }
+
+  async logout() { await this.sb.auth.signOut(); this.user = null; }
+
+  async listCards() {
+    const all = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await this.sb.from("cards").select("*").range(from, from + 999);
+      if (error) throw error;
+      all.push(...data);
+      if (data.length < 1000) break;
+    }
+    return all;
+  }
+
+  async getCard(id) {
+    const { data, error } = await this.sb.from("cards").select("*").eq("id", id).single();
+    if (error) throw error;
+    return data;
+  }
+
+  async uploadPhotos(cardId, files) {
+    const paths = {};
+    for (const key of PHOTO_FIELDS) {
+      const file = files?.[key];
+      if (!file) continue;
+      const blob = await compressImage(file);
+      const path = `${cardId}/${key}-${Date.now()}.jpg`;
+      const { error } = await this.sb.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
+      if (error) throw error;
+      paths[`${key}_path`] = path;
+    }
+    return paths;
+  }
+
+  async createCard(fields, files) {
+    const id = crypto.randomUUID();
+    const paths = await this.uploadPhotos(id, files);
+    const { data, error } = await this.sb.from("cards").insert({ id, ...fields, ...paths }).select().single();
+    if (error) throw error;
+    return data;
+  }
+
+  async updateCard(id, fields, files) {
+    const paths = await this.uploadPhotos(id, files);
+    const { data, error } = await this.sb.from("cards").update({ ...fields, ...paths }).eq("id", id).select().single();
+    if (error) throw error;
+    return data;
+  }
+
+  async deleteCard(card) {
+    const { error } = await this.sb.from("cards").delete().eq("id", card.id);
+    if (error) throw error;
+    const paths = PHOTO_FIELDS.map((k) => card[`${k}_path`]).filter(Boolean);
+    if (paths.length) await this.sb.storage.from(BUCKET).remove(paths);
+  }
+
+  async photoUrl(path, thumb = false) {
+    if (!path) return null;
+    const key = path + (thumb ? "#t" : "");
+    const hit = this.urlCache.get(key);
+    if (hit && hit.exp > Date.now()) return hit.url;
+    const opts = thumb ? { transform: { width: 160, height: 224, resize: "cover", quality: 60 } } : undefined;
+    let { data, error } = await this.sb.storage.from(BUCKET).createSignedUrl(path, 3600, opts);
+    if (error && thumb) ({ data, error } = await this.sb.storage.from(BUCKET).createSignedUrl(path, 3600));
+    if (error) return null;
+    this.urlCache.set(key, { url: data.signedUrl, exp: Date.now() + 50 * 60 * 1000 });
+    return data.signedUrl;
+  }
+}
+
+// ------------------------------------------------------------------
+// Demo: alles im Browser (localStorage + IndexedDB für Fotos)
+// ------------------------------------------------------------------
+class DemoStore {
+  async init() {
+    this.db = await new Promise((res, rej) => {
+      const r = indexedDB.open("kartenarchiv-demo", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("photos");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    this.urlCache = new Map();
+    const u = localStorage.getItem("demo-user");
+    return (this.user = u ? JSON.parse(u) : null);
+  }
+  async login(name, pin) {
+    if (!name.trim() || !pin.trim()) throw new Error("Bitte Name und PIN eingeben.");
+    this.user = { id: "demo", name: name.trim(), role: "admin" };
+    localStorage.setItem("demo-user", JSON.stringify(this.user));
+    return this.user;
+  }
+  async logout() { localStorage.removeItem("demo-user"); this.user = null; }
+  _all() { return JSON.parse(localStorage.getItem("demo-cards") || "[]"); }
+  _save(cards) { localStorage.setItem("demo-cards", JSON.stringify(cards)); }
+  async listCards() { return this._all(); }
+  async getCard(id) { return this._all().find((c) => c.id === id); }
+  async _put(path, blob) {
+    await new Promise((res, rej) => {
+      const tx = this.db.transaction("photos", "readwrite");
+      tx.objectStore("photos").put(blob, path);
+      tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+    });
+  }
+  async uploadPhotos(id, files) {
+    const paths = {};
+    for (const key of PHOTO_FIELDS) {
+      if (!files?.[key]) continue;
+      const path = `${id}/${key}-${Date.now()}.jpg`;
+      await this._put(path, await compressImage(files[key]));
+      paths[`${key}_path`] = path;
+    }
+    return paths;
+  }
+  async createCard(fields, files) {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const card = { id, created_at: now, updated_at: now, status: "neu", origin: "keine_angabe",
+      language: "de", for_sale: false, ...fields, ...(await this.uploadPhotos(id, files)) };
+    this._save([...this._all(), card]);
+    return card;
+  }
+  async updateCard(id, fields, files) {
+    const paths = await this.uploadPhotos(id, files);
+    const cards = this._all();
+    const i = cards.findIndex((c) => c.id === id);
+    cards[i] = { ...cards[i], ...fields, ...paths, updated_at: new Date().toISOString() };
+    this._save(cards);
+    return cards[i];
+  }
+  async deleteCard(card) { this._save(this._all().filter((c) => c.id !== card.id)); }
+  async photoUrl(path) {
+    if (!path) return null;
+    if (this.urlCache.has(path)) return this.urlCache.get(path);
+    const blob = await new Promise((res) => {
+      const r = this.db.transaction("photos").objectStore("photos").get(path);
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+    });
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    this.urlCache.set(path, url);
+    return url;
+  }
+}
+
+export const store = DEMO ? new DemoStore() : new SupabaseStore();

@@ -1,0 +1,493 @@
+import { store, DEMO } from "./store.js";
+
+// ------------------------------------------------------------------
+// Konstanten
+// ------------------------------------------------------------------
+const THEMES = [
+  { id: "pokemon", label: "Pokémon", icon: "⚡" },
+  { id: "onepiece", label: "One Piece", icon: "🏴‍☠️" },
+  { id: "matchattax", label: "Match Attax", icon: "⚽" },
+];
+const THEME_ORDER = { pokemon: 0, onepiece: 1, matchattax: 2 };
+const ORIGINS = [
+  { id: "keine_angabe", label: "Keine Angabe" },
+  { id: "tausch", label: "Tausch" },
+  { id: "kauf", label: "Kauf" },
+];
+const LANGS = [["de", "Deutsch"], ["en", "Englisch"], ["ja", "Japanisch"], ["fr", "Französisch"], ["it", "Italienisch"], ["es", "Spanisch"], ["andere", "Andere"]];
+const CONDITIONS = ["Mint", "Near Mint", "Excellent", "Good", "Light Played", "Played", "Poor"];
+const STATUS_LABEL = { neu: "Wird ausgewertet", frage: "Rückfrage", bewertet: "Bewertet" };
+
+// ------------------------------------------------------------------
+// Hilfsfunktionen
+// ------------------------------------------------------------------
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else if (k === "checked" || k === "selected" || k === "disabled" || k === "hidden") el[k] = !!v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+const $view = document.getElementById("view");
+const euro = (v) => v == null || v === "" ? "–" : Number(v).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+const themeOf = (id) => THEMES.find((t) => t.id === id);
+// "025/165" -> 25, "OP01-120" -> 120, "SV-P 045" -> 45
+function numberSort(cardNumber) {
+  const s = String(cardNumber ?? "");
+  const m = s.includes("/") ? s.split("/")[0].match(/(\d+)\D*$/) : s.match(/(\d+)\D*$/);
+  return m ? parseInt(m[1], 10) : null;
+}
+const num = (v) => (v === "" || v == null ? null : Number(String(v).replace(",", ".")));
+
+function sortCards(cards) {
+  return [...cards].sort((a, b) =>
+    (THEME_ORDER[a.theme] ?? 9) - (THEME_ORDER[b.theme] ?? 9) ||
+    (a.year ?? 9999) - (b.year ?? 9999) ||
+    (a.number_sort ?? 99999) - (b.number_sort ?? 99999) ||
+    String(a.card_number ?? "").localeCompare(String(b.card_number ?? ""), "de", { numeric: true }) ||
+    String(a.name ?? "").localeCompare(String(b.name ?? ""), "de"));
+}
+
+// Gleiche Karte = gleiches Thema, Set, Nummer, Sprache und Variante.
+function dupKey(c) {
+  if (!c.theme || (!c.card_number && !c.name)) return null;
+  const n = (s) => String(s ?? "").trim().toLowerCase();
+  return [c.theme, n(c.set_code || c.set_name), n(c.card_number || c.name), n(c.language), n(c.variant)].join("|");
+}
+function dupCounts(cards) {
+  const m = new Map();
+  for (const c of cards) { const k = dupKey(c); if (k) m.set(k, (m.get(k) || 0) + 1); }
+  return m;
+}
+
+function toast(msg, ms = 2600) {
+  const t = h("div", { class: "toast" }, msg);
+  document.body.append(t);
+  setTimeout(() => t.remove(), ms);
+}
+
+async function setImg(img, path, thumb = false) {
+  if (!path) return;
+  const url = await store.photoUrl(path, thumb);
+  if (url) img.src = url;
+}
+
+function lightbox(path) {
+  const box = document.getElementById("lightbox");
+  const img = box.querySelector("img");
+  img.removeAttribute("src");
+  setImg(img, path);
+  box.hidden = false;
+}
+document.getElementById("lightbox").addEventListener("click", (e) => { e.currentTarget.hidden = true; });
+
+// ------------------------------------------------------------------
+// Zustand und Navigation
+// ------------------------------------------------------------------
+const state = { cards: [], tab: "archiv", filter: "alle", search: "" };
+
+async function refresh() {
+  state.cards = await store.listCards();
+  const open = state.cards.filter((c) => c.status === "frage").length;
+  const badge = document.getElementById("badge-fragen");
+  badge.hidden = !open;
+  badge.textContent = open;
+}
+
+function go(tab, arg) {
+  state.tab = tab;
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  window.scrollTo(0, 0);
+  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard };
+  $view.replaceChildren();
+  views[tab](arg);
+}
+document.querySelectorAll("#tabs button").forEach((b) =>
+  b.addEventListener("click", async () => { if (b.dataset.tab !== "neu") await refresh(); go(b.dataset.tab); }));
+
+// ------------------------------------------------------------------
+// Kartenzeile (in allen Listen)
+// ------------------------------------------------------------------
+function cardRow(c, { counts, rank } = {}) {
+  const img = h("img", { class: "thumb", alt: "", loading: "lazy" });
+  setImg(img, c.front_path, true);
+  const count = counts?.get(dupKey(c)) || 1;
+  const t = themeOf(c.theme);
+  const line2 = [c.set_name, c.card_number && `Nr. ${c.card_number}`, c.year].filter(Boolean).join(" · ");
+  return h("button", { class: "row", onclick: () => go("karte", c.id) },
+    rank ? h("span", { class: "rank" }, `${rank}.`) : null,
+    img,
+    h("div", { class: "row-main" },
+      h("div", { class: "row-title" }, c.name || (c.status === "frage" ? "Unklar, bitte prüfen" : "Wird ausgewertet …")),
+      h("div", { class: "row-sub" }, [t ? `${t.icon} ` : "", line2 || STATUS_LABEL[c.status]].join("")),
+      h("div", { class: "chips" },
+        c.status !== "bewertet" ? h("span", { class: `chip st-${c.status}` }, STATUS_LABEL[c.status]) : null,
+        c.language && c.language !== "de" ? h("span", { class: "chip" }, c.language.toUpperCase()) : null,
+        c.variant ? h("span", { class: "chip" }, c.variant) : null,
+        c.grading_recommendation === "ja" ? h("span", { class: "chip psa" }, "PSA") : null,
+        c.for_sale ? h("span", { class: "chip sale" }, "Verkauf") : null)),
+    h("div", { class: "row-right" },
+      h("div", { class: "value" }, c.value_eur != null ? euro(c.value_eur) : ""),
+      count > 1 ? h("div", { class: `dup dup-${Math.min(count, 3)}` }, `${count}×`) : null));
+}
+
+// ------------------------------------------------------------------
+// Archiv
+// ------------------------------------------------------------------
+function viewArchive() {
+  const counts = dupCounts(state.cards);
+  const total = state.cards.reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
+  const listEl = h("div");
+
+  const render = () => {
+    const q = state.search.trim().toLowerCase();
+    let cards = state.cards.filter((c) =>
+      (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme)) &&
+      (!q || [c.name, c.set_name, c.set_code, c.card_number, c.variant, c.notes].some((v) => String(v ?? "").toLowerCase().includes(q))));
+    cards = sortCards(cards);
+    const groups = [...THEMES, { id: null, label: "Noch nicht zugeordnet", icon: "⏳" }];
+    listEl.replaceChildren(...groups.map((g) => {
+      const gc = cards.filter((c) => (c.theme || null) === g.id);
+      if (!gc.length) return null;
+      const gv = gc.reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
+      const byYear = new Map();
+      for (const c of gc) { const y = c.year ?? "Jahr unbekannt"; if (!byYear.has(y)) byYear.set(y, []); byYear.get(y).push(c); }
+      return h("section", { class: "group" },
+        h("h2", {}, `${g.icon} ${g.label}`, h("small", {}, `${gc.length} Karten · ${euro(gv)}`)),
+        [...byYear].map(([y, list]) => [h("h3", {}, String(y)), list.map((c) => cardRow(c, { counts }))]));
+    }).filter(Boolean));
+    if (!cards.length) listEl.replaceChildren(h("p", { class: "empty" }, state.cards.length ? "Nichts gefunden." : "Noch keine Karten. Tippe unten auf „＋ Neu“."));
+  };
+
+  const filters = [["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label])];
+  $view.append(
+    h("div", { class: "stats" },
+      h("div", {}, h("b", {}, state.cards.length), h("span", {}, "Karten")),
+      h("div", {}, h("b", {}, euro(total)), h("span", {}, "Gesamtwert")),
+      h("div", {}, h("b", {}, [...counts.values()].filter((n) => n > 1).length), h("span", {}, "doppelt+"))),
+    h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Set, Nummer …", value: state.search,
+      oninput: (e) => { state.search = e.target.value; render(); } }),
+    h("div", { class: "filters" }, filters.map(([id, label]) =>
+      h("button", { class: state.filter === id ? "on" : "", onclick: (e) => {
+        state.filter = id;
+        e.target.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.target));
+        render();
+      } }, label))),
+    listEl);
+  render();
+}
+
+// ------------------------------------------------------------------
+// Rangliste
+// ------------------------------------------------------------------
+function viewTop() {
+  const counts = dupCounts(state.cards);
+  const ranked = state.cards.filter((c) => c.value_eur != null).sort((a, b) => b.value_eur - a.value_eur).slice(0, 100);
+  $view.append(h("h2", { class: "page" }, "🏆 Die wertvollsten Karten"),
+    ranked.length ? ranked.map((c, i) => cardRow(c, { counts, rank: i + 1 }))
+      : h("p", { class: "empty" }, "Sobald Karten bewertet sind, erscheinen sie hier."));
+}
+
+// ------------------------------------------------------------------
+// Doppelte
+// ------------------------------------------------------------------
+function viewDuplicates() {
+  const groups = new Map();
+  for (const c of state.cards) { const k = dupKey(c); if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); } }
+  const dups = [...groups.values()].filter((g) => g.length > 1)
+    .sort((a, b) => b.length - a.length || (b[0].value_eur ?? 0) - (a[0].value_eur ?? 0));
+  const counts = dupCounts(state.cards);
+  $view.append(h("h2", { class: "page" }, "🔁 Doppelte Karten"),
+    h("p", { class: "hint" }, "Diese Karten habt ihr mehrfach. Sie eignen sich am besten zum Tauschen oder Verkaufen."),
+    dups.length ? dups.map((g) => cardRow(sortCards(g)[0], { counts }))
+      : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt."));
+}
+
+// ------------------------------------------------------------------
+// Rückfragen
+// ------------------------------------------------------------------
+function viewQuestions() {
+  const open = state.cards.filter((c) => c.status === "frage");
+  $view.append(h("h2", { class: "page" }, "❓ Rückfragen"),
+    h("p", { class: "hint" }, "Bei diesen Karten war die Erkennung nicht sicher. Öffne die Karte, trage Name oder Nummer ein und tippe auf „Speichern“."),
+    open.length ? open.map((c) => h("div", { class: "qa" }, h("p", { class: "q" }, c.question || "Bitte Name und Nummer prüfen."), cardRow(c)))
+      : h("p", { class: "empty" }, "Keine offenen Fragen. 👍"));
+}
+
+// ------------------------------------------------------------------
+// Neue Karte
+// ------------------------------------------------------------------
+function photoField(label, key, files, required) {
+  const prev = h("img", { class: "preview", alt: "", hidden: true });
+  const input = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true,
+    onchange: (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      files[key] = f;
+      prev.src = URL.createObjectURL(f);
+      prev.hidden = false;
+      btn.classList.add("done");
+      btn.querySelector(".lbl").textContent = `${label} ✓`;
+    } });
+  const btn = h("button", { type: "button", class: "photo-btn", onclick: () => input.click() },
+    h("span", { class: "lbl" }, label + (required ? " *" : "")), h("small", {}, "Foto aufnehmen oder auswählen"));
+  return h("div", { class: "photo-field" }, btn, input, prev);
+}
+
+function viewNew(prefill = {}) {
+  const files = {};
+  let origin = "keine_angabe";
+  const kaufBox = h("div", { class: "kauf", hidden: true },
+    h("label", {}, "Preis in €", h("input", { name: "purchase_price", inputmode: "decimal", placeholder: "z. B. 4,99" })),
+    h("label", {}, "Kaufdatum", h("input", { name: "purchase_date", type: "date", value: new Date().toISOString().slice(0, 10) })),
+    photoField("Foto vom Pack / Booster", "pack", files),
+    photoField("Foto vom Kassenbon", "receipt", files));
+
+  const originBtns = h("div", { class: "seg" }, ORIGINS.map((o) =>
+    h("button", { type: "button", class: o.id === origin ? "on" : "", onclick: (e) => {
+      origin = o.id;
+      originBtns.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.currentTarget));
+      kaufBox.hidden = origin !== "kauf";
+    } }, o.label)));
+
+  const form = h("form", { class: "form", onsubmit: async (e) => {
+    e.preventDefault();
+    if (!files.front || !files.back) { toast("Bitte Vorder- und Rückseite fotografieren."); return; }
+    const fd = new FormData(form);
+    const fields = {
+      theme: fd.get("theme") || null,
+      language: fd.get("language") || "de",
+      name: fd.get("name")?.trim() || null,
+      card_number: fd.get("card_number")?.trim() || null,
+      number_sort: numberSort(fd.get("card_number")),
+      notes: fd.get("notes")?.trim() || null,
+      origin,
+      status: "neu",
+    };
+    if (origin === "kauf") {
+      fields.purchase_price = num(fd.get("purchase_price"));
+      fields.purchase_date = fd.get("purchase_date") || null;
+    }
+    const submit = form.querySelector("[type=submit]");
+    submit.disabled = true; submit.textContent = "Wird gespeichert …";
+    try {
+      await store.createCard(fields, files);
+      await refresh();
+      $view.replaceChildren(h("div", { class: "done-box" },
+        h("div", { class: "big" }, "🎉"),
+        h("h2", {}, "Karte gespeichert!"),
+        h("p", {}, "Claude schaut sie sich bald an und trägt Name, Wert und mehr ein."),
+        h("button", { class: "primary", onclick: () => go("neu", { theme: fields.theme, language: fields.language }) }, "Nächste Karte"),
+        h("button", { class: "secondary", onclick: () => go("archiv") }, "Zum Archiv")));
+    } catch (err) {
+      console.error(err);
+      toast("Speichern hat nicht geklappt: " + (err.message || err));
+      submit.disabled = false; submit.textContent = "Karte speichern";
+    }
+  } },
+    h("h2", { class: "page" }, "＋ Neue Karte"),
+    h("label", {}, "Thema",
+      h("select", { name: "theme" },
+        h("option", { value: "" }, "Weiß nicht / Claude erkennt es"),
+        THEMES.map((t) => h("option", { value: t.id, selected: prefill.theme === t.id }, `${t.icon} ${t.label}`)))),
+    photoField("Vorderseite", "front", files, true),
+    photoField("Rückseite", "back", files, true),
+    h("fieldset", {}, h("legend", {}, "Woher kommt die Karte?"), originBtns, kaufBox),
+    h("details", {},
+      h("summary", {}, "Mehr Angaben (freiwillig)"),
+      h("label", {}, "Sprache der Karte", h("select", { name: "language" },
+        LANGS.map(([v, l]) => h("option", { value: v, selected: (prefill.language || "de") === v }, l)))),
+      h("label", {}, "Name der Karte", h("input", { name: "name", placeholder: "z. B. Glurak ex" })),
+      h("label", {}, "Kartennummer", h("input", { name: "card_number", placeholder: "z. B. 006/165" })),
+      h("label", {}, "Notiz", h("textarea", { name: "notes", rows: 2 }))),
+    h("button", { type: "submit", class: "primary" }, "Karte speichern"));
+  $view.append(form);
+}
+
+// ------------------------------------------------------------------
+// Karte ansehen und bearbeiten
+// ------------------------------------------------------------------
+async function viewCard(id) {
+  const c = await store.getCard(id);
+  if (!c) { go("archiv"); return; }
+  const counts = dupCounts(state.cards);
+  const count = counts.get(dupKey(c)) || 1;
+  const files = {};
+  const isAdmin = store.user?.role === "admin";
+
+  const photo = (label, key) => {
+    const path = c[`${key}_path`];
+    const img = h("img", { alt: label });
+    setImg(img, path);
+    return h("figure", {},
+      path ? h("button", { type: "button", class: "imgbtn", onclick: () => lightbox(path) }, img) : h("div", { class: "nophoto" }, "kein Foto"),
+      h("figcaption", {}, label));
+  };
+
+  const inp = (label, name, opts = {}) => h("label", {}, label,
+    opts.textarea ? h("textarea", { name, rows: opts.rows || 2, value: c[name] ?? "" })
+      : h("input", { name, value: c[name] ?? "", inputmode: opts.decimal ? "decimal" : null, type: opts.type || "text", placeholder: opts.placeholder || null }));
+  const sel = (label, name, options, empty = true) => h("label", {}, label,
+    h("select", { name }, empty ? h("option", { value: "" }, "–") : null,
+      options.map(([v, l]) => h("option", { value: v, selected: String(c[name] ?? "") === v }, l))));
+
+  const t = themeOf(c.theme);
+  const header = h("div", { class: "card-head" },
+    h("button", { class: "link", onclick: () => go("archiv") }, "← Zurück"),
+    h("h2", {}, c.name || "Noch nicht erkannt"),
+    h("p", { class: "row-sub" }, [t && `${t.icon} ${t.label}`, c.set_name, c.card_number && `Nr. ${c.card_number}`, c.year].filter(Boolean).join(" · ")),
+    h("div", { class: "chips" },
+      h("span", { class: `chip st-${c.status}` }, STATUS_LABEL[c.status]),
+      count > 1 ? h("span", { class: `chip dup dup-${Math.min(count, 3)}` }, `${count}× vorhanden`) : null));
+
+  const summary = c.status === "bewertet" || c.value_eur != null ? h("div", { class: "facts" },
+    fact("Aktueller Wert", c.value_eur != null ? euro(c.value_eur) + (c.value_low_eur != null ? ` (${euro(c.value_low_eur)} – ${euro(c.value_high_eur)})` : "") : "–"),
+    fact("Echtheit", c.authenticity_pct != null ? `${c.authenticity_pct} %` : "–", c.authenticity_note),
+    fact("Kaufpreis", c.purchase_price != null ? euro(c.purchase_price) : "–"),
+    fact("PSA-Grading", { ja: "Empfohlen", nein: "Nicht empfohlen", vielleicht: "Vielleicht" }[c.grading_recommendation] || "–",
+      [c.grading_expected_grade && `Erwartet: PSA ${c.grading_expected_grade}`, c.grading_value_after_eur != null && `Wert danach ca. ${euro(c.grading_value_after_eur)}`, c.grading_note].filter(Boolean).join(". ")),
+    fact("In 5 Jahren", c.outlook_5y || "–"),
+    fact("In 10 Jahren", c.outlook_10y || "–"),
+    fact("In 20 Jahren", c.outlook_20y || "–", c.outlook_note),
+  ) : null;
+
+  const form = h("form", { class: "form", onsubmit: async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const fields = {};
+    const numeric = ["purchase_price", "value_eur", "value_low_eur", "value_high_eur", "grading_value_after_eur", "sale_price_eur"];
+    const ints = ["year", "number_sort", "authenticity_pct"];
+    for (const [k, v] of fd.entries()) {
+      if (v instanceof File) continue;
+      if (k === "answer") continue;
+      fields[k] = numeric.includes(k) ? num(v) : ints.includes(k) ? (v === "" ? null : parseInt(v, 10)) : (v.trim() === "" ? null : v.trim());
+    }
+    fields.for_sale = form.querySelector("[name=for_sale]").checked;
+    if (fields.card_number && (fields.number_sort == null || fields.card_number !== c.card_number)) {
+      fields.number_sort = numberSort(fields.card_number);
+    }
+    const answer = fd.get("answer")?.trim();
+    const wantReeval = e.submitter?.dataset.reeval === "1";
+    if (answer) {
+      fields.notes = [c.notes, `Antwort auf Rückfrage: ${answer}`].filter(Boolean).join("\n");
+    }
+    if (answer || wantReeval) { fields.status = "neu"; fields.question = null; }
+    try {
+      await store.updateCard(c.id, fields, files);
+      await refresh();
+      toast(fields.status === "neu" ? "Gespeichert. Claude schaut nochmal drauf." : "Gespeichert.");
+      go("karte", c.id);
+    } catch (err) { console.error(err); toast("Fehler: " + (err.message || err)); }
+  } },
+    c.status === "frage" ? h("div", { class: "question" },
+      h("b", {}, "Claude fragt: "), c.question || "Bitte Name und Nummer prüfen.",
+      h("label", {}, "Deine Antwort", h("textarea", { name: "answer", rows: 2, placeholder: "z. B. Das ist Pikachu, Nr. 025/165" }))) : null,
+
+    h("fieldset", {}, h("legend", {}, "Bestimmung"),
+      sel("Thema", "theme", THEMES.map((x) => [x.id, x.label])),
+      inp("Name", "name"),
+      inp("Set", "set_name"),
+      h("div", { class: "two" }, inp("Set-Kürzel", "set_code"), inp("Kartennummer", "card_number")),
+      h("div", { class: "two" }, inp("Jahr", "year", { type: "number" }), inp("Seltenheit", "rarity")),
+      h("div", { class: "two" }, inp("Variante", "variant", { placeholder: "Holo, Reverse …" }), sel("Sprache", "language", LANGS, false)),
+      sel("Zustand", "condition", CONDITIONS.map((x) => [x, x]))),
+
+    h("fieldset", {}, h("legend", {}, "Herkunft"),
+      sel("Herkunft", "origin", ORIGINS.map((o) => [o.id, o.label]), false),
+      h("div", { class: "two" }, inp("Kaufpreis €", "purchase_price", { decimal: true }), inp("Kaufdatum", "purchase_date", { type: "date" }))),
+
+    h("fieldset", {}, h("legend", {}, "Wert und Echtheit"),
+      h("div", { class: "three" }, inp("Wert €", "value_eur", { decimal: true }), inp("von €", "value_low_eur", { decimal: true }), inp("bis €", "value_high_eur", { decimal: true })),
+      inp("Preisquellen", "value_sources", { textarea: true }),
+      h("div", { class: "two" }, inp("Echtheit %", "authenticity_pct", { type: "number" }), h("span")),
+      inp("Begründung Echtheit", "authenticity_note", { textarea: true })),
+
+    h("fieldset", {}, h("legend", {}, "PSA-Grading"),
+      h("div", { class: "two" }, sel("Empfehlung", "grading_recommendation", [["ja", "Ja"], ["vielleicht", "Vielleicht"], ["nein", "Nein"]]), inp("Erwartete Note", "grading_expected_grade")),
+      inp("Wert nach Grading €", "grading_value_after_eur", { decimal: true }),
+      inp("Begründung", "grading_note", { textarea: true })),
+
+    h("fieldset", {}, h("legend", {}, "Zukunftspotenzial"),
+      inp("5 Jahre", "outlook_5y"), inp("10 Jahre", "outlook_10y"), inp("20 Jahre", "outlook_20y"),
+      inp("Begründung", "outlook_note", { textarea: true })),
+
+    h("fieldset", {}, h("legend", {}, "Verkauf (kommt in Teil 2)"),
+      h("label", { class: "check" }, h("input", { type: "checkbox", name: "for_sale", checked: c.for_sale }), "Zum Verkauf vormerken"),
+      inp("Wunschpreis €", "sale_price_eur", { decimal: true })),
+
+    h("fieldset", {}, h("legend", {}, "Notizen"), inp("Notizen", "notes", { textarea: true, rows: 3 })),
+
+    h("fieldset", {}, h("legend", {}, "Fotos ersetzen oder ergänzen"),
+      photoField("Vorderseite", "front", files), photoField("Rückseite", "back", files),
+      photoField("Pack / Booster", "pack", files), photoField("Kassenbon", "receipt", files)),
+
+    h("div", { class: "actions" },
+      h("button", { type: "submit", class: "primary" }, "Speichern"),
+      h("button", { type: "submit", class: "secondary", "data-reeval": "1" }, "Speichern und neu bewerten lassen"),
+      isAdmin ? h("button", { type: "button", class: "danger", onclick: async () => {
+        if (!confirm("Diese Karte wirklich löschen?")) return;
+        await store.deleteCard(c); await refresh(); toast("Gelöscht."); go("archiv");
+      } }, "Karte löschen") : null));
+
+  $view.append(header,
+    h("div", { class: "photos" }, photo("Vorderseite", "front"), photo("Rückseite", "back"),
+      c.pack_path ? photo("Pack", "pack") : null, c.receipt_path ? photo("Kassenbon", "receipt") : null),
+    summary, form);
+}
+
+function fact(label, value, note) {
+  return h("div", { class: "fact" }, h("span", {}, label), h("b", {}, value), note ? h("small", {}, note) : null);
+}
+
+// ------------------------------------------------------------------
+// Anmeldung
+// ------------------------------------------------------------------
+function viewLogin() {
+  document.getElementById("tabs").hidden = true;
+  document.getElementById("btn-logout").hidden = true;
+  const err = h("p", { class: "error" });
+  const form = h("form", { class: "form login", onsubmit: async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    try { await store.login(fd.get("name"), fd.get("pin")); start(); }
+    catch (x) { err.textContent = x.message; }
+  } },
+    h("div", { class: "big" }, "🃏"),
+    h("h2", {}, "Willkommen!"),
+    h("label", {}, "Dein Name", h("input", { name: "name", autocomplete: "username", autocapitalize: "none", required: true })),
+    h("label", {}, "PIN", h("input", { name: "pin", type: "password", inputmode: "numeric", autocomplete: "current-password", required: true })),
+    err,
+    h("button", { type: "submit", class: "primary" }, "Anmelden"));
+  $view.replaceChildren(form);
+}
+
+async function start() {
+  document.getElementById("tabs").hidden = false;
+  const lo = document.getElementById("btn-logout");
+  lo.hidden = false;
+  lo.textContent = `${store.user.name} · Abmelden`;
+  await refresh();
+  go("archiv");
+}
+
+document.getElementById("btn-logout").addEventListener("click", async () => { await store.logout(); viewLogin(); });
+
+(async () => {
+  document.getElementById("demo-banner").hidden = !DEMO;
+  try {
+    const user = await store.init();
+    if (user) await start(); else viewLogin();
+  } catch (e) {
+    console.error(e);
+    $view.replaceChildren(h("p", { class: "error" }, "Die App konnte nicht starten: " + (e.message || e)));
+  }
+})();

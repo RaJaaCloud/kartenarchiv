@@ -1,0 +1,34 @@
+# Auswertung neuer Karten (Anleitung für den Claude-Auswertungslauf)
+
+Läuft automatisch (geplant stündlich) und verarbeitet alle Karten mit `status = 'neu'`.
+Zugriff über die Supabase-REST-API mit dem service_role-Schlüssel aus den Umgebungs-Secrets
+(`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`). Der Schlüssel wird nie ausgegeben oder gespeichert.
+
+## Ablauf pro Karte
+1. Fotos laden (Vorder- und Rückseite, ggf. Pack und Kassenbon) aus dem Bucket `karten`.
+2. **Bestimmen:** Thema (pokemon / onepiece / matchattax), Name, Set, Set-Kürzel, Kartennummer wie
+   aufgedruckt, Jahr, Seltenheit, Variante (Holo, Reverse Holo, Full Art, Alt Art, Parallel,
+   Limited Edition, Crystal, Gold …), Sprache, Zustand (aus den Fotos geschätzt).
+   - Felder, die ein Mensch schon eingetragen hat, gelten als richtig und werden nicht überschrieben,
+     es sei denn, sie widersprechen dem Foto eindeutig. Dann Rückfrage statt Überschreiben.
+   - Antworten auf Rückfragen stehen in `notes` („Antwort auf Rückfrage: …“).
+   - **Nicht raten.** Ist Name oder Nummer nicht sicher (Erkennungssicherheit < 80 %):
+     `status = 'frage'` und in `question` kindgerecht und konkret fragen, z. B.
+     „Ich kann die Nummer unten rechts nicht lesen. Kannst Du sie abtippen?“
+3. **Wert schätzen (EUR):** Pokémon und One Piece: Cardmarket-Trendpreis bzw. aktuelle Angebote
+   für Sprache, Variante und Zustand. Match Attax: verkaufte eBay-Angebote. Weitere Quellen
+   (z. B. PriceCharting, TCGplayer umgerechnet) ergänzend. `value_eur`, `value_low_eur`,
+   `value_high_eur`, `value_sources` (Quellen mit Datum), `valued_at`.
+4. **Ab einem Wert über 1 €** zusätzlich die ausführliche Bewertung:
+   - Echtheit in % mit Begründung: Druckbild, Schrift, Farben, Rückseite, Holo-Muster, Kanten;
+     Herkunft fließt ein (Kauf mit Kassenbon/Pack aus dem Handel: höher; Tausch: neutral bis
+     etwas niedriger; Keine Angabe: neutral).
+   - PSA-Grading: Empfehlung ja / vielleicht / nein, erwartete Note aus dem sichtbaren Zustand,
+     Wert nach Grading, Kosten-Nutzen-Begründung inkl. PSA-Gebühr und Versand. Kurz erwähnen,
+     wenn CGC deutlich günstiger wäre.
+   - Zukunftspotenzial 5 / 10 / 20 Jahre (Richtung und grobe Wertspanne) mit Begründung.
+   Unter 1 € nur Bestimmung und Wert; Echtheit, Grading und Prognose bleiben leer.
+5. `number_sort` aus der Kartennummer setzen, `status = 'bewertet'`, `question = null`.
+
+## Danach
+Kurze Zusammenfassung an Ralf: wie viele Karten bewertet, wie viele Rückfragen, Top-Funde.
