@@ -17,6 +17,18 @@ const ORIGINS = [
 const LANGS = [["de", "Deutsch"], ["en", "Englisch"], ["ja", "Japanisch"], ["fr", "Französisch"], ["it", "Italienisch"], ["es", "Spanisch"], ["andere", "Andere"]];
 const CONDITIONS = ["Mint", "Near Mint", "Excellent", "Good", "Light Played", "Played", "Poor"];
 const STATUS_LABEL = { neu: "Wird ausgewertet", frage: "Rückfrage", bewertet: "Bewertet" };
+const SALE_STATUS = [
+  ["vorgemerkt", "Zum Verkauf vorgemerkt"],
+  ["wird_eingestellt", "Wird eingestellt"],
+  ["online", "Online"],
+  ["verkauft", "Verkauft"],
+  ["beendet", "Angebot beendet"],
+  ["fehler", "Fehler beim Einstellen"],
+];
+const SALE_LABEL = Object.fromEntries(SALE_STATUS);
+const SALE_FORMATS = [["festpreis", "Sofortkauf"], ["auktion", "Auktion"]];
+// Verkaufte Karten sind nicht mehr in der Sammlung.
+const owned = (c) => c.sale_status !== "verkauft";
 
 // ------------------------------------------------------------------
 // Hilfsfunktionen
@@ -65,7 +77,7 @@ function dupKey(c) {
 }
 function dupCounts(cards) {
   const m = new Map();
-  for (const c of cards) { const k = dupKey(c); if (k) m.set(k, (m.get(k) || 0) + 1); }
+  for (const c of cards) { if (!owned(c)) continue; const k = dupKey(c); if (k) m.set(k, (m.get(k) || 0) + 1); }
   return m;
 }
 
@@ -134,7 +146,7 @@ function cardRow(c, { counts, rank } = {}) {
         c.language && c.language !== "de" ? h("span", { class: "chip" }, c.language.toUpperCase()) : null,
         c.variant ? h("span", { class: "chip" }, c.variant) : null,
         c.grading_recommendation === "ja" ? h("span", { class: "chip psa" }, "PSA") : null,
-        c.for_sale ? h("span", { class: "chip sale" }, "Verkauf") : null)),
+        c.sale_status ? h("span", { class: `chip sale sale-${c.sale_status}` }, SALE_LABEL[c.sale_status]) : null)),
     h("div", { class: "row-right" },
       h("div", { class: "value" }, c.value_eur != null ? euro(c.value_eur) : ""),
       count > 1 ? h("div", { class: `dup dup-${Math.min(count, 3)}` }, `${count}×`) : null));
@@ -145,20 +157,21 @@ function cardRow(c, { counts, rank } = {}) {
 // ------------------------------------------------------------------
 function viewArchive() {
   const counts = dupCounts(state.cards);
-  const total = state.cards.reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
+  const total = state.cards.filter(owned).reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
   const listEl = h("div");
 
   const render = () => {
     const q = state.search.trim().toLowerCase();
     let cards = state.cards.filter((c) =>
-      (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme)) &&
+      (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme) ||
+        (state.filter === "verkauf" && c.sale_status)) &&
       (!q || [c.name, c.set_name, c.set_code, c.card_number, c.variant, c.notes].some((v) => String(v ?? "").toLowerCase().includes(q))));
     cards = sortCards(cards);
     const groups = [...THEMES, { id: null, label: "Noch nicht zugeordnet", icon: "⏳" }];
     listEl.replaceChildren(...groups.map((g) => {
       const gc = cards.filter((c) => (c.theme || null) === g.id);
       if (!gc.length) return null;
-      const gv = gc.reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
+      const gv = gc.filter(owned).reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
       const byYear = new Map();
       for (const c of gc) { const y = c.year ?? "Jahr unbekannt"; if (!byYear.has(y)) byYear.set(y, []); byYear.get(y).push(c); }
       return h("section", { class: "group" },
@@ -168,10 +181,10 @@ function viewArchive() {
     if (!cards.length) listEl.replaceChildren(h("p", { class: "empty" }, state.cards.length ? "Nichts gefunden." : "Noch keine Karten. Tippe unten auf „＋ Neu“."));
   };
 
-  const filters = [["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label])];
+  const filters = [["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label]), ["verkauf", "🏷️ Verkauf"]];
   $view.append(
     h("div", { class: "stats" },
-      h("div", {}, h("b", {}, state.cards.length), h("span", {}, "Karten")),
+      h("div", {}, h("b", {}, state.cards.filter(owned).length), h("span", {}, "Karten")),
       h("div", {}, h("b", {}, euro(total)), h("span", {}, "Gesamtwert")),
       h("div", {}, h("b", {}, [...counts.values()].filter((n) => n > 1).length), h("span", {}, "doppelt+"))),
     h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Set, Nummer …", value: state.search,
@@ -191,7 +204,7 @@ function viewArchive() {
 // ------------------------------------------------------------------
 function viewTop() {
   const counts = dupCounts(state.cards);
-  const ranked = state.cards.filter((c) => c.value_eur != null).sort((a, b) => b.value_eur - a.value_eur).slice(0, 100);
+  const ranked = state.cards.filter((c) => c.value_eur != null && owned(c)).sort((a, b) => b.value_eur - a.value_eur).slice(0, 100);
   $view.append(h("h2", { class: "page" }, "🏆 Die wertvollsten Karten"),
     ranked.length ? ranked.map((c, i) => cardRow(c, { counts, rank: i + 1 }))
       : h("p", { class: "empty" }, "Sobald Karten bewertet sind, erscheinen sie hier."));
@@ -202,7 +215,7 @@ function viewTop() {
 // ------------------------------------------------------------------
 function viewDuplicates() {
   const groups = new Map();
-  for (const c of state.cards) { const k = dupKey(c); if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); } }
+  for (const c of state.cards.filter(owned)) { const k = dupKey(c); if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); } }
   const dups = [...groups.values()].filter((g) => g.length > 1)
     .sort((a, b) => b.length - a.length || (b[0].value_eur ?? 0) - (a[0].value_eur ?? 0));
   const counts = dupCounts(state.cards);
@@ -364,14 +377,14 @@ async function viewCard(id) {
     e.preventDefault();
     const fd = new FormData(form);
     const fields = {};
-    const numeric = ["purchase_price", "value_eur", "value_low_eur", "value_high_eur", "grading_value_after_eur", "sale_price_eur"];
+    const numeric = ["purchase_price", "value_eur", "value_low_eur", "value_high_eur", "grading_value_after_eur", "sale_price_eur", "sold_price_eur"];
     const ints = ["year", "number_sort", "authenticity_pct"];
     for (const [k, v] of fd.entries()) {
       if (v instanceof File) continue;
       if (k === "answer") continue;
       fields[k] = numeric.includes(k) ? num(v) : ints.includes(k) ? (v === "" ? null : parseInt(v, 10)) : (v.trim() === "" ? null : v.trim());
     }
-    fields.for_sale = form.querySelector("[name=for_sale]").checked;
+    if (isAdmin) Object.assign(fields, saleFields(c, form, fields));
     if (fields.card_number && (fields.number_sort == null || fields.card_number !== c.card_number)) {
       fields.number_sort = numberSort(fields.card_number);
     }
@@ -420,9 +433,7 @@ async function viewCard(id) {
       inp("5 Jahre", "outlook_5y"), inp("10 Jahre", "outlook_10y"), inp("20 Jahre", "outlook_20y"),
       inp("Begründung", "outlook_note", { textarea: true })),
 
-    h("fieldset", {}, h("legend", {}, "Verkauf (kommt in Teil 2)"),
-      h("label", { class: "check" }, h("input", { type: "checkbox", name: "for_sale", checked: c.for_sale }), "Zum Verkauf vormerken"),
-      inp("Wunschpreis €", "sale_price_eur", { decimal: true })),
+    saleFieldset(c, isAdmin, inp, sel),
 
     h("fieldset", {}, h("legend", {}, "Notizen"), inp("Notizen", "notes", { textarea: true, rows: 3 })),
 
@@ -442,6 +453,60 @@ async function viewCard(id) {
     h("div", { class: "photos" }, photo("Vorderseite", "front"), photo("Rückseite", "back"),
       c.pack_path ? photo("Pack", "pack") : null, c.receipt_path ? photo("Kassenbon", "receipt") : null),
     summary, form);
+}
+
+// ------------------------------------------------------------------
+// Verkauf (nur Admin darf ändern; die Datenbank prüft das zusätzlich)
+// ------------------------------------------------------------------
+const LOCKED_SALE = ["wird_eingestellt", "online"]; // laufendes Angebot: erst auf eBay beenden
+
+function saleFieldset(c, isAdmin, inp, sel) {
+  const ebayLink = c.ebay_listing_id
+    ? h("a", { href: `https://www.ebay.de/itm/${encodeURIComponent(c.ebay_listing_id)}`, target: "_blank", rel: "noopener" }, "Angebot auf eBay ansehen")
+    : null;
+  if (!isAdmin) {
+    return h("fieldset", {}, h("legend", {}, "Verkauf"),
+      h("p", { class: "hint" }, c.sale_status ? SALE_LABEL[c.sale_status] : "Nicht zum Verkauf vorgemerkt."),
+      c.sale_price_eur != null ? h("p", {}, "Preis: ", euro(c.sale_price_eur)) : null,
+      ebayLink);
+  }
+  const locked = LOCKED_SALE.includes(c.sale_status);
+  const price = h("input", { name: "sale_price_eur", inputmode: "decimal", value: c.sale_price_eur ?? "", placeholder: c.value_eur != null ? `Wert: ${euro(c.value_eur)}` : "z. B. 4,99" });
+  const box = h("input", { type: "checkbox", name: "for_sale", checked: c.for_sale, disabled: locked,
+    onchange: (e) => { if (e.target.checked && !price.value && c.value_eur != null) price.value = String(c.value_eur).replace(".", ","); } });
+  const extra = c.sale_status && c.sale_status !== "vorgemerkt";
+  return h("fieldset", {}, h("legend", {}, "🏷️ Verkauf"),
+    h("label", { class: "check" }, box, "Verkaufen"),
+    locked ? h("p", { class: "hint" }, "Das Angebot läuft gerade. Zum Zurückziehen bitte erst auf eBay beenden.") : null,
+    h("div", { class: "two" },
+      h("label", {}, "Verkaufspreis €", price),
+      sel("Format", "sale_format", SALE_FORMATS, false)),
+    c.value_eur != null ? h("p", { class: "hint" }, `Geschätzter Wert: ${euro(c.value_eur)}` +
+      (c.value_low_eur != null ? ` (${euro(c.value_low_eur)} – ${euro(c.value_high_eur)})` : "")) : null,
+    sel("Plattform", "sale_platform", [["ebay", "eBay"], ["cardmarket", "Cardmarket (von Hand)"]], false),
+    sel("Verkaufsstatus", "sale_status", SALE_STATUS),
+    extra || c.sold_price_eur != null ? h("div", { class: "two" },
+      inp("Verkauft für €", "sold_price_eur", { decimal: true }), h("span")) : null,
+    c.sale_error ? h("p", { class: "error" }, c.sale_error) : null,
+    inp("Notiz zum Verkauf", "sale_note", { textarea: true }),
+    ebayLink);
+}
+
+// Haken und Status passend zueinander halten.
+function saleFields(c, form, fields) {
+  const out = {};
+  const box = form.querySelector("[name=for_sale]");
+  const forSale = box.disabled ? c.for_sale : box.checked;
+  let status = fields.sale_status ?? null;
+  if (forSale && (!status || (status === "beendet" && !c.for_sale))) status = "vorgemerkt";
+  if (!forSale && status === "vorgemerkt") status = null;
+  if (status === "verkauft" && c.sale_status !== "verkauft") out.sold_at = new Date().toISOString();
+  if (status !== "verkauft" && c.sale_status === "verkauft") out.sold_at = null;
+  out.for_sale = forSale && status !== "verkauft";
+  out.sale_status = status;
+  if (out.sale_status === "fehler" && c.sale_status === "fehler") out.sale_error = c.sale_error;
+  else if (out.sale_status !== "fehler") out.sale_error = null;
+  return out;
 }
 
 function fact(label, value, note) {
