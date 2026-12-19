@@ -4,6 +4,12 @@ Läuft automatisch (geplant stündlich) und verarbeitet alle Karten mit `status 
 Zugriff über die Supabase-REST-API mit dem service_role-Schlüssel aus den Umgebungs-Secrets
 (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`). Der Schlüssel wird nie ausgegeben oder gespeichert.
 
+## Werkzeug
+`python3 -I worker/karten.py neu --limit 25` listet neue Karten als JSON und lädt die Fotos nach
+`/tmp/karten/<id>/` (mit dem Read-Werkzeug ansehen). `python3 -I worker/karten.py update <id> '<json>'`
+schreibt Ergebnisse. `python3 -I worker/karten.py stats` gibt einen Überblick.
+Pro Lauf höchstens 25 Karten; der Rest kommt beim nächsten Lauf dran.
+
 ## Ablauf pro Karte
 1. Fotos laden (Vorder- und Rückseite, ggf. Pack und Kassenbon) aus dem Bucket `karten`.
 2. **Bestimmen:** Thema (pokemon / onepiece / matchattax), Name, Set, Set-Kürzel, Kartennummer wie
