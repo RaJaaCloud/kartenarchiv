@@ -4,6 +4,10 @@
   python3 -I worker/karten.py neu [--limit N]    neue Karten auflisten und Fotos nach /tmp/karten/<id>/ laden
   python3 -I worker/karten.py update <id> <json>  Felder einer Karte setzen (JSON-Datei oder JSON-Text)
   python3 -I worker/karten.py stats               Überblick über den Bestand
+  python3 -I worker/karten.py zuschnitt <id>      Vorschläge: <seite>-auto.jpg und <seite>-raster.jpg in /tmp/karten/<id>/
+  python3 -I worker/karten.py zuschnitt <id> <front|back> auto|"x1 y1 x2 y2 x3 y3 x4 y4"
+                                                  zugeschnittenes Foto hochladen und an der Karte speichern
+                                                  (Ecken in Prozent: oben-links, oben-rechts, unten-rechts, unten-links)
 
 Der Schlüssel wird nicht im Code gespeichert: In der Cloud-Umgebung setzt der
 Netzwerk-Proxy den Header "apikey" automatisch. Lokal: SUPABASE_KEY setzen.
@@ -64,6 +68,53 @@ def cmd_update(card_id, payload):
     print(json.dumps(out[0] if out else None, ensure_ascii=False, indent=1))
 
 
+def _original(card, side):
+    p = card.get(f"{side}_path")
+    if not p:
+        return None, None
+    return p, req("GET", f"/storage/v1/object/karten/{p}", raw=True)
+
+
+def cmd_zuschnitt(card_id, side=None, spec=None):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import zuschnitt as z
+    card = req("GET", f"/rest/v1/cards?id=eq.{card_id}&select=*")[0]
+    d = os.path.join(PHOTO_DIR, card_id)
+    os.makedirs(d, exist_ok=True)
+    if side is None:
+        for sd in ("front", "back"):
+            p, data = _original(card, sd)
+            if not data:
+                continue
+            if "zugeschnitten" in p:
+                print(f"{sd}: schon zugeschnitten ({p})")
+                continue
+            z.grid_preview(data, os.path.join(d, f"{sd}-raster.jpg"))
+            out = z.crop_card(data)
+            if out:
+                open(os.path.join(d, f"{sd}-auto.jpg"), "wb").write(out)
+                print(f"{sd}: Vorschlag {d}/{sd}-auto.jpg, Raster {d}/{sd}-raster.jpg")
+            else:
+                print(f"{sd}: keine Karte automatisch gefunden, Raster {d}/{sd}-raster.jpg")
+        return
+    p, data = _original(card, side)
+    out = z.crop_card(data) if spec == "auto" else z.crop_with_corners(data, [float(x) for x in spec.replace(",", " ").split()])
+    if not out:
+        sys.exit("Zuschnitt fehlgeschlagen")
+    import time
+    new = f"{card_id}/{side}-zugeschnitten-{int(time.time())}.jpg"
+    r = urllib.request.Request(URL + f"/storage/v1/object/karten/{new}", data=out, method="POST",
+                               headers={"apikey": KEY, "Content-Type": "image/jpeg"})
+    urllib.request.urlopen(r, timeout=60).read()
+    notes = card.get("notes") or ""
+    marker = f"Originalfoto {side}: {p}"
+    fields = {f"{side}_path": new}
+    if marker not in notes:
+        fields["notes"] = (notes + "\n" if notes else "") + marker
+    req("PATCH", f"/rest/v1/cards?id=eq.{card_id}", fields)
+    print(f"{side}: gespeichert als {new} (Original bleibt erhalten)")
+
+
 def cmd_stats():
     cards = req("GET", "/rest/v1/cards?select=status,theme,value_eur")
     from collections import Counter
@@ -81,6 +132,8 @@ if __name__ == "__main__":
         cmd_neu(int(a[2]) if len(a) > 2 and a[1] == "--limit" else 25)
     elif a[0] == "update" and len(a) == 3:
         cmd_update(a[1], a[2])
+    elif a[0] == "zuschnitt" and len(a) in (2, 4):
+        cmd_zuschnitt(a[1], *(a[2:4] if len(a) == 4 else []))
     elif a[0] == "stats":
         cmd_stats()
     else:
