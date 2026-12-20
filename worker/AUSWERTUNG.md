@@ -23,7 +23,7 @@ diese nur zuschneiden (siehe unten), Bewertung und status nicht ändern.
    `python3 -I worker/karten.py zuschnitt <id> <seite> "x1 y1 x2 y2 x3 y3 x4 y4"` aufrufen
    (oben-links, oben-rechts, unten-rechts, unten-links). Ergebnis kurz prüfen.
 4. Ist die Karte auf dem Foto gar nicht vollständig zu sehen, nicht zuschneiden.
-Beim Zuschneiden werden Helligkeit, Schatten und Farbstich dezent nachgebessert. Das Original bleibt im Speicher, sein Pfad steht in den Notizen.
+Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschnitten und gerade gezogen. Das Original bleibt im Speicher, sein Pfad steht in den Notizen.
 
 ## Ablauf pro Karte
 1. Fotos laden (Vorder- und Rückseite, ggf. Pack und Kassenbon) aus dem Bucket `karten`.

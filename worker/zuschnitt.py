@@ -61,7 +61,7 @@ def _score(q):
     return abs(r - RATIO), wdt, hgt
 
 
-def enhance(img):
+def enhance(img):  # derzeit nicht benutzt (wirkte zu künstlich)
     """Dezent nachbessern: Schatten aufhellen, Kontrast lokal angleichen, leichter Weißabgleich."""
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
@@ -83,7 +83,7 @@ def warp(img, q, out_w=900):
     W = out_w if portrait else int(out_w * RATIO)
     H = int(out_w * RATIO) if portrait else out_w
     M = cv2.getPerspectiveTransform(q.astype('float32'), np.array([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], dtype='float32'))
-    out = enhance(cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC))
+    out = cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC)  # bewusst ohne Nachbesserung: natürlicher Look
     ok, buf = cv2.imencode('.jpg', out, [cv2.IMWRITE_JPEG_QUALITY, 88])
     return buf.tobytes() if ok else None
 
