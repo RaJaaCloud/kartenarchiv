@@ -42,6 +42,11 @@ def req(method, path, body=None, extra=None, raw=False):
 
 def cmd_neu(limit):
     cards = req("GET", f"/rest/v1/cards?status=eq.neu&order=created_at.asc&limit={limit}&select=*")
+    for c in req("GET", "/rest/v1/cards?status=neq.neu&select=*&or=(front_path.not.like.*zugeschnitten*,back_path.not.like.*zugeschnitten*)"):
+        if len(cards) >= limit:
+            break
+        c["_nur_zuschnitt"] = True  # Foto wurde ersetzt: nur zuschneiden, nicht neu bewerten
+        cards.append(c)
     for c in cards:
         d = os.path.join(PHOTO_DIR, c["id"])
         os.makedirs(d, exist_ok=True)
@@ -56,7 +61,7 @@ def cmd_neu(limit):
             c["_fotos"][k] = f
     # Bestehende, bewertete Karten mit gleicher Nummer als Hinweis für Duplikate
     print(json.dumps(cards, ensure_ascii=False, indent=1))
-    print(f"\n{len(cards)} neue Karte(n).", file=sys.stderr)
+    print(f"\n{len(cards)} Karte(n), davon {sum(1 for c in cards if c.get('_nur_zuschnitt'))} nur zum Zuschneiden.", file=sys.stderr)
 
 
 def cmd_update(card_id, payload):
@@ -70,8 +75,9 @@ def cmd_update(card_id, payload):
 
 def _original(card, side):
     import re
+    cur = card.get(f"{side}_path")
     m = re.search(rf"Originalfoto {side}: (\S+)", card.get("notes") or "")
-    p = m.group(1) if m else card.get(f"{side}_path")
+    p = cur if (cur and "zugeschnitten" not in cur) or not m else m.group(1)
     if not p:
         return None, None
     return p, req("GET", f"/storage/v1/object/karten/{p}", raw=True)
@@ -108,11 +114,10 @@ def cmd_zuschnitt(card_id, side=None, spec=None):
     r = urllib.request.Request(URL + f"/storage/v1/object/karten/{new}", data=out, method="POST",
                                headers={"apikey": KEY, "Content-Type": "image/jpeg"})
     urllib.request.urlopen(r, timeout=60).read()
-    notes = card.get("notes") or ""
+    import re
+    notes = re.sub(rf"\n?Originalfoto {side}: \S+", "", card.get("notes") or "").strip("\n")
     marker = f"Originalfoto {side}: {p}"
-    fields = {f"{side}_path": new}
-    if marker not in notes:
-        fields["notes"] = (notes + "\n" if notes else "") + marker
+    fields = {f"{side}_path": new, "notes": (notes + "\n" if notes else "") + marker}
     req("PATCH", f"/rest/v1/cards?id=eq.{card_id}", fields)
     print(f"{side}: gespeichert als {new} (Original bleibt erhalten)")
 

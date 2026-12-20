@@ -11,6 +11,9 @@ schreibt Ergebnisse. `python3 -I worker/karten.py stats` gibt einen Überblick.
 Pro Lauf höchstens 25 Karten; der Rest kommt beim nächsten Lauf dran.
 Für den Zuschnitt einmal pro Lauf: `pip install -q opencv-python-headless numpy`.
 
+Karten mit `"_nur_zuschnitt": true` sind schon bewertet, nur ein Foto wurde ersetzt:
+diese nur zuschneiden (siehe unten), Bewertung und status nicht ändern.
+
 ## Fotos zuschneiden (vor der Bestimmung, für Vorder- und Rückseite)
 1. `python3 -I worker/karten.py zuschnitt <id>` erzeugt `<seite>-auto.jpg` (automatischer Vorschlag)
    und `<seite>-raster.jpg` (Foto mit 5-%-Raster).
