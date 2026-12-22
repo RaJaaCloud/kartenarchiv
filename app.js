@@ -92,7 +92,7 @@ document.getElementById("lightbox").addEventListener("click", (e) => { e.current
 
 // Die App zeigt die unbearbeiteten Originalfotos. Die zugeschnittenen Fassungen
 // bleiben gespeichert; mit SHOW_ORIGINALS = false werden wieder diese angezeigt.
-const SHOW_ORIGINALS = true;
+const SHOW_ORIGINALS = false;
 function photoPath(c, side) {
   const cur = c[`${side}_path`];
   if (!SHOW_ORIGINALS || !cur) return cur;
