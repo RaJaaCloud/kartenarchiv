@@ -52,7 +52,7 @@ h2.page { font-size: 20px; margin: 8px 4px 12px; }
   border-radius: var(--radius); padding: 8px; margin-bottom: 6px; }
 .row:active { transform: scale(.99); }
 .rank { font-weight: 700; min-width: 28px; text-align: right; color: var(--gold); }
-.thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb { width: 100%; height: 100%; object-fit: contain; display: block; background: #111; }
 .row-main { flex: 1; min-width: 0; }
 .row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-sub { font-size: 13px; color: var(--muted); margin: 2px 0 4px; }
@@ -107,7 +107,7 @@ label.check input { width: auto; transform: scale(1.3); }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 12px 0; }
 .photos figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
 .imgbtn { border: 0; padding: 0; background: none; width: 100%; }
-.photos img { width: 100%; aspect-ratio: 5/7; object-fit: cover; display: block; }
+.photos img { width: 100%; aspect-ratio: 5/7; object-fit: contain; display: block; background: #111; }
 .nophoto { aspect-ratio: 5/7; display: grid; place-items: center; background: var(--line); border-radius: 8px; }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
 .fact { background: var(--card); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 2px; }

@@ -90,6 +90,16 @@ function lightbox(path) {
 }
 document.getElementById("lightbox").addEventListener("click", (e) => { e.currentTarget.hidden = true; });
 
+// Die App zeigt die unbearbeiteten Originalfotos. Die zugeschnittenen Fassungen
+// bleiben gespeichert; mit SHOW_ORIGINALS = false werden wieder diese angezeigt.
+const SHOW_ORIGINALS = true;
+function photoPath(c, side) {
+  const cur = c[`${side}_path`];
+  if (!SHOW_ORIGINALS || !cur) return cur;
+  const m = String(c.notes ?? "").match(new RegExp(`Originalfoto ${side}: (\\S+)`));
+  return m ? m[1] : cur;
+}
+
 // ------------------------------------------------------------------
 // Zustand und Navigation
 // ------------------------------------------------------------------
@@ -161,7 +171,7 @@ document.querySelectorAll("#tabs button").forEach((b) =>
 // ------------------------------------------------------------------
 function cardRow(c, { counts, rank } = {}) {
   const img = h("img", { class: "thumb", alt: "", loading: "lazy" });
-  setImg(img, c.front_path, true);
+  setImg(img, photoPath(c, "front"), true);
   const count = counts?.get(dupKey(c)) || 1;
   const t = themeOf(c.theme);
   const line2 = [c.set_name, c.card_number && `Nr. ${c.card_number}`, c.year].filter(Boolean).join(" · ");
@@ -367,7 +377,7 @@ async function viewCard(id) {
   const isAdmin = store.user?.role === "admin";
 
   const photo = (label, key) => {
-    const path = c[`${key}_path`];
+    const path = photoPath(c, key);
     const img = h("img", { alt: label });
     setImg(img, path);
     return h("figure", {},
