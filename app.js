@@ -1,4 +1,22 @@
-import { store, DEMO } from "./store.js";
+import { store, DEMO } from "./store.js?v=202612222243";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612222243";
+
+// Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
+export const APP_VERSION = "202612222243";
+async function checkUpdate() {
+  try {
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    const { v } = await r.json();
+    if (!v || v === APP_VERSION) return false;
+    // Ein angefangenes Formular unter „Neu“ nicht verwerfen
+    if (state.tab === "neu") return false;
+    // Schutz gegen Endlos-Neuladen, falls der Server noch alte Dateien liefert
+    if (new URLSearchParams(location.search).get("v") === v) return false;
+    location.replace(`${location.pathname}?v=${v}`);
+    return true;
+  } catch { return false; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 
 // ------------------------------------------------------------------
 // Konstanten
@@ -156,6 +174,7 @@ document.querySelectorAll("#tabs button").forEach((b) =>
     ind.textContent = "↻ Wird aktualisiert …";
     ind.style.transform = "translate(-50%, 30px)";
     try {
+      if (await checkUpdate()) return;
       await refresh();
       // Das Formular für neue Karten nicht leeren, sonst gehen Fotos verloren
       if (state.tab !== "neu") go(state.tab, state.arg);
@@ -201,10 +220,15 @@ function viewArchive() {
   const listEl = h("div");
 
   const render = () => {
-    const q = state.search.trim().toLowerCase();
+    // Jedes Suchwort muss irgendwo vorkommen; Groß/klein und Akzente egal (Gimenez = Giménez)
+    const words = norm(state.search).split(" ").filter(Boolean);
     let cards = state.cards.filter((c) =>
       (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme)) &&
-      (!q || [c.name, c.set_name, c.set_code, c.card_number, c.variant, c.notes].some((v) => String(v ?? "").toLowerCase().includes(q))));
+      (!words.length || (() => {
+        const hay = " " + norm([c.name, c.set_name, c.set_code, c.card_number, c.variant, c.rarity, c.year,
+          themeOf(c.theme)?.label, c.theme, c.language, c.condition, c.notes].join(" ")) + " ";
+        return words.every((w) => hay.includes(w));
+      })()));
     cards = sortCards(cards);
     const groups = [...THEMES, { id: null, label: "Noch nicht zugeordnet", icon: "⏳" }];
     listEl.replaceChildren(...groups.map((g) => {
@@ -220,14 +244,47 @@ function viewArchive() {
     if (!cards.length) listEl.replaceChildren(h("p", { class: "empty" }, state.cards.length ? "Nichts gefunden." : "Noch keine Karten. Tippe unten auf „＋ Neu“."));
   };
 
+  const searchInput = h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Verein, Nummer …", value: state.search,
+    enterkeyhint: "search", autocomplete: "off", autocorrect: "off", spellcheck: "false",
+    oninput: (e) => { state.search = e.target.value; render(); },
+    onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } });
+  const photoBox = h("div", { class: "photobox", hidden: true });
+  async function photoSearch(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    photoBox.hidden = false;
+    const status = h("p", { class: "muted" }, "Foto wird vorbereitet …");
+    photoBox.replaceChildren(h("h3", {}, "📷 Suche per Foto"), status);
+    try {
+      const text = await recognize(file, (m) => { status.textContent = m; });
+      const found = matchCards(text, state.cards).slice(0, 8);
+      const close = h("button", { class: "linkbtn", onclick: () => { photoBox.hidden = true; photoBox.replaceChildren(); } }, "Schließen");
+      if (found.length) {
+        const counts2 = dupCounts(state.cards);
+        photoBox.replaceChildren(h("h3", {}, `📷 Passende Karten (${found.length})`),
+          h("div", {}, found.map((c) => cardRow(c, { counts: counts2 }))), close);
+      } else {
+        photoBox.replaceChildren(h("h3", {}, "📷 Keine passende Karte gefunden"),
+          h("p", { class: "muted" }, "Tipp: Karte gerade und formatfüllend fotografieren, gutes Licht, Name gut lesbar. Oder den Namen oben eintippen."),
+          close);
+      }
+    } catch (err) {
+      photoBox.replaceChildren(h("h3", {}, "📷 Suche per Foto"), h("p", { class: "muted" }, String(err.message || err)));
+    }
+  }
+
   const filters = [["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label])];
   $view.append(
     h("div", { class: "stats" },
       h("div", {}, h("b", {}, state.cards.length), h("span", {}, "Karten")),
       h("div", {}, h("b", {}, euro(total)), h("span", {}, "Gesamtwert")),
       h("div", {}, h("b", {}, [...counts.values()].filter((n) => n > 1).length), h("span", {}, "doppelt+"))),
-    h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Set, Nummer …", value: state.search,
-      oninput: (e) => { state.search = e.target.value; render(); } }),
+    h("div", { class: "searchbar" },
+      searchInput,
+      h("label", { class: "camsearch", title: "Karte fotografieren und suchen" }, "📷",
+        h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: photoSearch }))),
+    photoBox,
     h("div", { class: "filters" }, filters.map(([id, label]) =>
       h("button", { class: state.filter === id ? "on" : "", onclick: (e) => {
         state.filter = id;
@@ -535,6 +592,7 @@ document.getElementById("btn-logout").addEventListener("click", async () => { aw
 
 (async () => {
   document.getElementById("demo-banner").hidden = !DEMO;
+  if (await checkUpdate()) return;
   try {
     const user = await store.init();
     if (user) await start(); else viewLogin();
