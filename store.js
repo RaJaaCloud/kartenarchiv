@@ -16,7 +16,7 @@ function loginEmail(name) {
 const pinPassword = (pin) => pin.trim();
 
 // Fotos vor dem Hochladen verkleinern (spart Speicher und Datenvolumen).
-export async function compressImage(file, maxSide = 1400, quality = 0.82) {
+export async function compressImage(file, maxSide = 2000, quality = 0.88) {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");

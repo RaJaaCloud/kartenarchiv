@@ -75,7 +75,7 @@ def enhance(img):  # derzeit nicht benutzt (wirkte zu künstlich)
     return cv2.cvtColor(cv2.merge([l, a, b]), cv2.COLOR_LAB2BGR)
 
 
-def warp(img, q, out_w=900):
+def warp(img, q, out_w=1100):
     tl, tr, br, bl = q
     wdt = (np.linalg.norm(tr - tl) + np.linalg.norm(br - bl)) / 2
     hgt = (np.linalg.norm(bl - tl) + np.linalg.norm(br - tr)) / 2
@@ -84,7 +84,7 @@ def warp(img, q, out_w=900):
     H = int(out_w * RATIO) if portrait else out_w
     M = cv2.getPerspectiveTransform(q.astype('float32'), np.array([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], dtype='float32'))
     out = cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC)  # bewusst ohne Nachbesserung: natürlicher Look
-    ok, buf = cv2.imencode('.jpg', out, [cv2.IMWRITE_JPEG_QUALITY, 88])
+    ok, buf = cv2.imencode('.jpg', out, [cv2.IMWRITE_JPEG_QUALITY, 92])
     return buf.tobytes() if ok else None
 
 
@@ -111,7 +111,7 @@ def grid_preview(img_bytes, path):
     cv2.imwrite(path, img)
 
 
-def crop_card(img_bytes, out_w=900):
+def crop_card(img_bytes, out_w=1100):
     arr = np.frombuffer(img_bytes, np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if img is None:
