@@ -1,8 +1,8 @@
-import { store, DEMO } from "./store.js?v=202612222244";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612222244";
+import { store, DEMO } from "./store.js?v=202612222245";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612222245";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612222244";
+export const APP_VERSION = "202612222245";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -228,7 +228,8 @@ function viewArchive() {
         // Reine Zahlen gelten nur als Kartennummer oder Jahr ("362" findet nur Nr. 362)
         const nums = new Set([norm(c.card_number).replace(/ /g, ""), String(c.year ?? "")].filter(Boolean));
         const hay = " " + norm([c.name, c.set_name, c.set_code, c.variant, c.rarity,
-          themeOf(c.theme)?.label, c.theme, c.language, c.condition].join(" ")) + " ";
+          themeOf(c.theme)?.label, c.theme, c.language, c.condition,
+          String(c.notes ?? "").replace(/^Originalfoto .*$/gm, "")].join(" ")) + " ";
         return words.every((w) => /^[0-9]+$/.test(w) ? nums.has(w) || nums.has(w.replace(/^0+/, "")) : hay.includes(w));
       })()));
     cards = sortCards(cards);

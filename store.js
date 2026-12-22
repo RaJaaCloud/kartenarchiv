@@ -1,5 +1,5 @@
 // Datenzugriff: Supabase (echt) oder lokaler Demo-Speicher.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612222244";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612222245";
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const BUCKET = "karten";
