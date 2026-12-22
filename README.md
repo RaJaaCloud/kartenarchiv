@@ -14,10 +14,10 @@ Läuft im Handy-Browser und lässt sich zum Startbildschirm hinzufügen.
 - Rangliste der wertvollsten Karten.
 - Rückfragen von Claude, wenn eine Karte nicht sicher erkannt wurde.
 - Alle Felder manuell änderbar; Löschen nur für Admin.
-- Vorbereitet für Teil 2: Haken „Zum Verkauf vormerken“ und Wunschpreis.
+- Verkauf (Teil 2): Haken „Verkaufen“, Preis, Format (Sofortkauf/Auktion), Plattform, Verkaufsstatus; Filter „Verkauf“. Verkaufte Karten zählen nicht mehr zu Wert und Doppelten. Nur Admins dürfen Verkaufsfelder ändern (in der Datenbank abgesichert).
 
 ## Einrichtung
-1. Supabase-Projekt anlegen (Region Frankfurt), `supabase/schema.sql` im SQL Editor ausführen.
+1. Supabase-Projekt anlegen (Region Frankfurt), `supabase/schema.sql` und danach `supabase/002_verkauf.sql` im SQL Editor ausführen.
 2. Unter Authentication: E-Mail-Bestätigung ausschalten, Registrierung (Sign ups) ausschalten.
 3. Nutzer anlegen (Authentication → Add user, „Auto confirm“): E-Mail `<spitzname>@kartenarchiv.app`, Passwort = 6-stellige PIN.
    Danach in `profiles` je eine Zeile mit `id`, `display_name` und `role` (`admin` oder `kind`).

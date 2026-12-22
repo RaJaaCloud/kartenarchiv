@@ -65,6 +65,9 @@ h2.page { font-size: 20px; margin: 8px 4px 12px; }
 .chip.st-bewertet { background: #d3f2ec; color: #145c53; }
 .chip.psa { background: #fff1c2; color: #7a5600; }
 .chip.sale { background: #ffd6d9; color: #8a1520; }
+.chip.sale-online { background: #d3f2ec; color: #145c53; }
+.chip.sale-verkauft { background: #e3e7ee; color: #475467; text-decoration: line-through; }
+.chip.sale-fehler { background: #ffe1c2; color: #7a3d00; }
 .dup { display: inline-block; margin-top: 4px; font-weight: 700; font-size: 13px; padding: 2px 8px; border-radius: 10px; color: #fff; }
 .dup-2 { background: var(--warn); }
 .dup-3 { background: var(--accent); }

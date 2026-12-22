@@ -1,5 +1,5 @@
 // Datenzugriff: Supabase (echt) oder lokaler Demo-Speicher.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612222245";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612222253";
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const BUCKET = "karten";
@@ -169,7 +169,7 @@ class DemoStore {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const card = { id, created_at: now, updated_at: now, status: "neu", origin: "keine_angabe",
-      language: "de", for_sale: false, ...fields, ...(await this.uploadPhotos(id, files)) };
+      language: "de", for_sale: false, sale_format: "festpreis", sale_platform: "ebay", ...fields, ...(await this.uploadPhotos(id, files)) };
     this._save([...this._all(), card]);
     return card;
   }
