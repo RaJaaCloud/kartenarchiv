@@ -151,3 +151,36 @@ label.check input { width: auto; transform: scale(1.3); }
 .photobox h3 { margin: 0 0 8px; }
 .linkbtn { background: none; border: 0; color: inherit; text-decoration: underline; padding: 8px 0; cursor: pointer; }
 .muted { color: var(--muted); }
+
+/* Tauschen */
+.trade-seg { margin-bottom: 12px; }
+.tradebox { background: var(--card); border-radius: var(--radius); padding: 12px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 10px; }
+.tradebox h3 { margin: 0; font-size: 16px; }
+.tradebox .hint { margin: 0; font-size: 14px; }
+.linkrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 13px; color: var(--muted); }
+.linkrow .linkbtn { color: var(--ink); }
+.small { flex: none; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 600; }
+.trade-row.off { opacity: .6; }
+.trade-row:active { transform: none; }
+.imglink, .plain { border: 0; background: none; padding: 0; text-align: left; }
+.row-right .small { margin-top: 4px; }
+.pick { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: 1px dashed var(--line);
+  background: none; border-radius: 10px; padding: 10px 12px; margin: 6px 0; }
+.getrow { display: flex; align-items: center; gap: 8px; }
+.getrow b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.getrow input { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); min-width: 0; flex: 1; }
+.getrow b + input { flex: none; width: 92px; }
+form.getrow { margin: 6px 0 14px; }
+.verdict { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 3; border-radius: var(--radius); padding: 12px;
+  display: flex; flex-direction: column; gap: 2px; background: #e3e7ee; color: #1b2333; box-shadow: 0 2px 8px #0002; }
+.verdict b { font-size: 18px; }
+.v-fair { background: #d3f2ec; color: #145c53; }
+.v-fast { background: #fff1c2; color: #6b4b00; }
+.v-unfair { background: #ffd6d9; color: #8a1520; }
+body.public { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.offer { display: flex; flex-direction: column; gap: 3px; background: var(--card); border-radius: var(--radius); padding: 8px; }
+.offer img { width: 100%; aspect-ratio: 5/7; object-fit: contain; display: block; }
+.offer small { color: var(--muted); font-size: 12px; }
+.offer .chip { align-self: flex-start; }
