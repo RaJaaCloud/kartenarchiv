@@ -9,6 +9,21 @@ Zugriff über die Supabase-REST-API mit dem service_role-Schlüssel aus den Umge
 `/tmp/karten/<id>/` (mit dem Read-Werkzeug ansehen). `python3 -I worker/karten.py update <id> '<json>'`
 schreibt Ergebnisse. `python3 -I worker/karten.py stats` gibt einen Überblick.
 Pro Lauf höchstens 25 Karten; der Rest kommt beim nächsten Lauf dran.
+Für den Zuschnitt einmal pro Lauf: `pip install -q opencv-python-headless numpy`.
+
+Karten mit `"_nur_zuschnitt": true` sind schon bewertet, nur ein Foto wurde ersetzt:
+diese nur zuschneiden (siehe unten), Bewertung und status nicht ändern.
+
+## Fotos zuschneiden (vor der Bestimmung, für Vorder- und Rückseite)
+1. `python3 -I worker/karten.py zuschnitt <id>` erzeugt `<seite>-auto.jpg` (automatischer Vorschlag)
+   und `<seite>-raster.jpg` (Foto mit 5-%-Raster).
+2. `<seite>-auto.jpg` ansehen. Liegen alle vier Kartenkanten genau am Bildrand, ohne Hintergrund und
+   ohne abgeschnittene Karte: `python3 -I worker/karten.py zuschnitt <id> <seite> auto`.
+3. Sonst `<seite>-raster.jpg` ansehen, die vier Ecken der Karte in Prozent ablesen und
+   `python3 -I worker/karten.py zuschnitt <id> <seite> "x1 y1 x2 y2 x3 y3 x4 y4"` aufrufen
+   (oben-links, oben-rechts, unten-rechts, unten-links). Ergebnis kurz prüfen.
+4. Ist die Karte auf dem Foto gar nicht vollständig zu sehen, nicht zuschneiden.
+Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschnitten und gerade gezogen. Das Original bleibt im Speicher, sein Pfad steht in den Notizen.
 
 ## Ablauf pro Karte
 1. Fotos laden (Vorder- und Rückseite, ggf. Pack und Kassenbon) aus dem Bucket `karten`.

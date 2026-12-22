@@ -1,4 +1,22 @@
-import { store, DEMO } from "./store.js";
+import { store, DEMO } from "./store.js?v=202612222253";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612222253";
+
+// Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
+export const APP_VERSION = "202612222253";
+async function checkUpdate() {
+  try {
+    const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    const { v } = await r.json();
+    if (!v || v === APP_VERSION) return false;
+    // Ein angefangenes Formular unter „Neu“ nicht verwerfen
+    if (state.tab === "neu") return false;
+    // Schutz gegen Endlos-Neuladen, falls der Server noch alte Dateien liefert
+    if (new URLSearchParams(location.search).get("v") === v) return false;
+    location.replace(`${location.pathname}?v=${v}`);
+    return true;
+  } catch { return false; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 
 // ------------------------------------------------------------------
 // Konstanten
@@ -102,6 +120,16 @@ function lightbox(path) {
 }
 document.getElementById("lightbox").addEventListener("click", (e) => { e.currentTarget.hidden = true; });
 
+// Die App zeigt die unbearbeiteten Originalfotos. Die zugeschnittenen Fassungen
+// bleiben gespeichert; mit SHOW_ORIGINALS = false werden wieder diese angezeigt.
+const SHOW_ORIGINALS = false;
+function photoPath(c, side) {
+  const cur = c[`${side}_path`];
+  if (!SHOW_ORIGINALS || !cur) return cur;
+  const m = String(c.notes ?? "").match(new RegExp(`Originalfoto ${side}: (\\S+)`));
+  return m ? m[1] : cur;
+}
+
 // ------------------------------------------------------------------
 // Zustand und Navigation
 // ------------------------------------------------------------------
@@ -117,6 +145,7 @@ async function refresh() {
 
 function go(tab, arg) {
   state.tab = tab;
+  state.arg = arg;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo(0, 0);
   const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard };
@@ -127,17 +156,59 @@ document.querySelectorAll("#tabs button").forEach((b) =>
   b.addEventListener("click", async () => { if (b.dataset.tab !== "neu") await refresh(); go(b.dataset.tab); }));
 
 // ------------------------------------------------------------------
+// Nach unten ziehen zum Aktualisieren
+// ------------------------------------------------------------------
+(() => {
+  const ind = h("div", { class: "ptr" }, "↓ Zum Aktualisieren ziehen");
+  document.body.append(ind);
+  const LIMIT = 80;
+  let startY = null, dist = 0, busy = false;
+  const loggedIn = () => !document.getElementById("tabs").hidden;
+  window.addEventListener("touchstart", (e) => {
+    if (busy || !loggedIn() || window.scrollY > 0 || e.touches.length !== 1) { startY = null; return; }
+    if (e.target.closest("input, textarea, select, #lightbox")) { startY = null; return; }
+    startY = e.touches[0].clientY; dist = 0;
+  }, { passive: true });
+  window.addEventListener("touchmove", (e) => {
+    if (startY == null) return;
+    dist = Math.max(0, e.touches[0].clientY - startY);
+    if (window.scrollY > 0) { dist = 0; }
+    const d = Math.min(dist, LIMIT * 1.5);
+    ind.style.transform = `translate(-50%, ${d - 40}px)`;
+    ind.style.opacity = Math.min(1, d / LIMIT);
+    ind.textContent = d >= LIMIT ? "↻ Loslassen zum Aktualisieren" : "↓ Zum Aktualisieren ziehen";
+  }, { passive: true });
+  window.addEventListener("touchend", async () => {
+    if (startY == null) return;
+    startY = null;
+    if (dist < LIMIT) { ind.style.opacity = 0; ind.style.transform = "translate(-50%, -40px)"; return; }
+    busy = true;
+    ind.textContent = "↻ Wird aktualisiert …";
+    ind.style.transform = "translate(-50%, 30px)";
+    try {
+      if (await checkUpdate()) return;
+      await refresh();
+      // Das Formular für neue Karten nicht leeren, sonst gehen Fotos verloren
+      if (state.tab !== "neu") go(state.tab, state.arg);
+      toast("Aktualisiert.", 1200);
+    } catch (err) { toast("Aktualisieren fehlgeschlagen."); }
+    busy = false;
+    ind.style.opacity = 0; ind.style.transform = "translate(-50%, -40px)";
+  });
+})();
+
+// ------------------------------------------------------------------
 // Kartenzeile (in allen Listen)
 // ------------------------------------------------------------------
 function cardRow(c, { counts, rank } = {}) {
   const img = h("img", { class: "thumb", alt: "", loading: "lazy" });
-  setImg(img, c.front_path, true);
+  setImg(img, photoPath(c, "front"), true);
   const count = counts?.get(dupKey(c)) || 1;
   const t = themeOf(c.theme);
   const line2 = [c.set_name, c.card_number && `Nr. ${c.card_number}`, c.year].filter(Boolean).join(" · ");
   return h("button", { class: "row", onclick: () => go("karte", c.id) },
     rank ? h("span", { class: "rank" }, `${rank}.`) : null,
-    img,
+    h("span", { class: "cardframe thumbframe" }, img),
     h("div", { class: "row-main" },
       h("div", { class: "row-title" }, c.name || (c.status === "frage" ? "Unklar, bitte prüfen" : "Wird ausgewertet …")),
       h("div", { class: "row-sub" }, [t ? `${t.icon} ` : "", line2 || STATUS_LABEL[c.status]].join("")),
@@ -161,11 +232,19 @@ function viewArchive() {
   const listEl = h("div");
 
   const render = () => {
-    const q = state.search.trim().toLowerCase();
+    // Jedes Suchwort muss irgendwo vorkommen; Groß/klein und Akzente egal (Gimenez = Giménez)
+    const words = norm(state.search).split(" ").filter(Boolean);
     let cards = state.cards.filter((c) =>
       (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme) ||
         (state.filter === "verkauf" && c.sale_status)) &&
-      (!q || [c.name, c.set_name, c.set_code, c.card_number, c.variant, c.notes].some((v) => String(v ?? "").toLowerCase().includes(q))));
+      (!words.length || (() => {
+        // Reine Zahlen gelten nur als Kartennummer oder Jahr ("362" findet nur Nr. 362)
+        const nums = new Set([norm(c.card_number).replace(/ /g, ""), String(c.year ?? "")].filter(Boolean));
+        const hay = " " + norm([c.name, c.set_name, c.set_code, c.variant, c.rarity,
+          themeOf(c.theme)?.label, c.theme, c.language, c.condition,
+          String(c.notes ?? "").replace(/^Originalfoto .*$/gm, "")].join(" ")) + " ";
+        return words.every((w) => /^[0-9]+$/.test(w) ? nums.has(w) || nums.has(w.replace(/^0+/, "")) : hay.includes(w));
+      })()));
     cards = sortCards(cards);
     const groups = [...THEMES, { id: null, label: "Noch nicht zugeordnet", icon: "⏳" }];
     listEl.replaceChildren(...groups.map((g) => {
@@ -181,14 +260,47 @@ function viewArchive() {
     if (!cards.length) listEl.replaceChildren(h("p", { class: "empty" }, state.cards.length ? "Nichts gefunden." : "Noch keine Karten. Tippe unten auf „＋ Neu“."));
   };
 
+  const searchInput = h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Verein, Nummer …", value: state.search,
+    enterkeyhint: "search", autocomplete: "off", autocorrect: "off", spellcheck: "false",
+    oninput: (e) => { state.search = e.target.value; render(); },
+    onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } });
+  const photoBox = h("div", { class: "photobox", hidden: true });
+  async function photoSearch(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    photoBox.hidden = false;
+    const status = h("p", { class: "muted" }, "Foto wird vorbereitet …");
+    photoBox.replaceChildren(h("h3", {}, "📷 Suche per Foto"), status);
+    try {
+      const text = await recognize(file, (m) => { status.textContent = m; });
+      const found = matchCards(text, state.cards).slice(0, 8);
+      const close = h("button", { class: "linkbtn", onclick: () => { photoBox.hidden = true; photoBox.replaceChildren(); } }, "Schließen");
+      if (found.length) {
+        const counts2 = dupCounts(state.cards);
+        photoBox.replaceChildren(h("h3", {}, `📷 Passende Karten (${found.length})`),
+          h("div", {}, found.map((c) => cardRow(c, { counts: counts2 }))), close);
+      } else {
+        photoBox.replaceChildren(h("h3", {}, "📷 Keine passende Karte gefunden"),
+          h("p", { class: "muted" }, "Tipp: Karte gerade und formatfüllend fotografieren, gutes Licht, Name gut lesbar. Oder den Namen oben eintippen."),
+          close);
+      }
+    } catch (err) {
+      photoBox.replaceChildren(h("h3", {}, "📷 Suche per Foto"), h("p", { class: "muted" }, String(err.message || err)));
+    }
+  }
+
   const filters = [["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label]), ["verkauf", "🏷️ Verkauf"]];
   $view.append(
     h("div", { class: "stats" },
       h("div", {}, h("b", {}, state.cards.filter(owned).length), h("span", {}, "Karten")),
       h("div", {}, h("b", {}, euro(total)), h("span", {}, "Gesamtwert")),
       h("div", {}, h("b", {}, [...counts.values()].filter((n) => n > 1).length), h("span", {}, "doppelt+"))),
-    h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Set, Nummer …", value: state.search,
-      oninput: (e) => { state.search = e.target.value; render(); } }),
+    h("div", { class: "searchbar" },
+      searchInput,
+      h("label", { class: "camsearch", title: "Karte fotografieren und suchen" }, "📷",
+        h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: photoSearch }))),
+    photoBox,
     h("div", { class: "filters" }, filters.map(([id, label]) =>
       h("button", { class: state.filter === id ? "on" : "", onclick: (e) => {
         state.filter = id;
@@ -206,8 +318,8 @@ function viewTop() {
   const counts = dupCounts(state.cards);
   const ranked = state.cards.filter((c) => c.value_eur != null && owned(c)).sort((a, b) => b.value_eur - a.value_eur).slice(0, 100);
   $view.append(h("h2", { class: "page" }, "🏆 Die wertvollsten Karten"),
-    ranked.length ? ranked.map((c, i) => cardRow(c, { counts, rank: i + 1 }))
-      : h("p", { class: "empty" }, "Sobald Karten bewertet sind, erscheinen sie hier."));
+    h("div", {}, ranked.length ? ranked.map((c, i) => cardRow(c, { counts, rank: i + 1 }))
+      : h("p", { class: "empty" }, "Sobald Karten bewertet sind, erscheinen sie hier.")));
 }
 
 // ------------------------------------------------------------------
@@ -221,8 +333,8 @@ function viewDuplicates() {
   const counts = dupCounts(state.cards);
   $view.append(h("h2", { class: "page" }, "🔁 Doppelte Karten"),
     h("p", { class: "hint" }, "Diese Karten habt ihr mehrfach. Sie eignen sich am besten zum Tauschen oder Verkaufen."),
-    dups.length ? dups.map((g) => cardRow(sortCards(g)[0], { counts }))
-      : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt."));
+    h("div", {}, dups.length ? dups.map((g) => cardRow(sortCards(g)[0], { counts }))
+      : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt.")));
 }
 
 // ------------------------------------------------------------------
@@ -232,8 +344,8 @@ function viewQuestions() {
   const open = state.cards.filter((c) => c.status === "frage");
   $view.append(h("h2", { class: "page" }, "❓ Rückfragen"),
     h("p", { class: "hint" }, "Bei diesen Karten war die Erkennung nicht sicher. Öffne die Karte, trage Name oder Nummer ein und tippe auf „Speichern“."),
-    open.length ? open.map((c) => h("div", { class: "qa" }, h("p", { class: "q" }, c.question || "Bitte Name und Nummer prüfen."), cardRow(c)))
-      : h("p", { class: "empty" }, "Keine offenen Fragen. 👍"));
+    h("div", {}, open.length ? open.map((c) => h("div", { class: "qa" }, h("p", { class: "q" }, c.question || "Bitte Name und Nummer prüfen."), cardRow(c)))
+      : h("p", { class: "empty" }, "Keine offenen Fragen. 👍")));
 }
 
 // ------------------------------------------------------------------
@@ -338,11 +450,11 @@ async function viewCard(id) {
   const isAdmin = store.user?.role === "admin";
 
   const photo = (label, key) => {
-    const path = c[`${key}_path`];
+    const path = photoPath(c, key);
     const img = h("img", { alt: label });
     setImg(img, path);
     return h("figure", {},
-      path ? h("button", { type: "button", class: "imgbtn", onclick: () => lightbox(path) }, img) : h("div", { class: "nophoto" }, "kein Foto"),
+      path ? h("button", { type: "button", class: "imgbtn cardframe", onclick: () => lightbox(path) }, img) : h("div", { class: "nophoto" }, "kein Foto"),
       h("figcaption", {}, label));
   };
 
@@ -384,7 +496,7 @@ async function viewCard(id) {
       if (k === "answer") continue;
       fields[k] = numeric.includes(k) ? num(v) : ints.includes(k) ? (v === "" ? null : parseInt(v, 10)) : (v.trim() === "" ? null : v.trim());
     }
-    if (isAdmin) Object.assign(fields, saleFields(c, form, fields));
+    if (isAdmin && form.querySelector("[name=for_sale]")) Object.assign(fields, saleFields(c, form, fields));
     if (fields.card_number && (fields.number_sort == null || fields.card_number !== c.card_number)) {
       fields.number_sort = numberSort(fields.card_number);
     }
@@ -449,10 +561,10 @@ async function viewCard(id) {
         await store.deleteCard(c); await refresh(); toast("Gelöscht."); go("archiv");
       } }, "Karte löschen") : null));
 
-  $view.append(header,
+  $view.append(...[header,
     h("div", { class: "photos" }, photo("Vorderseite", "front"), photo("Rückseite", "back"),
       c.pack_path ? photo("Pack", "pack") : null, c.receipt_path ? photo("Kassenbon", "receipt") : null),
-    summary, form);
+    summary, form].filter(Boolean));
 }
 
 // ------------------------------------------------------------------
@@ -464,6 +576,11 @@ function saleFieldset(c, isAdmin, inp, sel) {
   const ebayLink = c.ebay_listing_id
     ? h("a", { href: `https://www.ebay.de/itm/${encodeURIComponent(c.ebay_listing_id)}`, target: "_blank", rel: "noopener" }, "Angebot auf eBay ansehen")
     : null;
+  if (isAdmin && !("sale_format" in c)) {
+    // Datenbank noch ohne Verkaufsspalten (supabase/002_verkauf.sql fehlt)
+    return h("fieldset", {}, h("legend", {}, "🏷️ Verkauf"),
+      h("p", { class: "hint" }, "Verkauf ist noch nicht eingerichtet: Datenbank-Update supabase/002_verkauf.sql fehlt."));
+  }
   if (!isAdmin) {
     return h("fieldset", {}, h("legend", {}, "Verkauf"),
       h("p", { class: "hint" }, c.sale_status ? SALE_LABEL[c.sale_status] : "Nicht zum Verkauf vorgemerkt."),
@@ -548,6 +665,7 @@ document.getElementById("btn-logout").addEventListener("click", async () => { aw
 
 (async () => {
   document.getElementById("demo-banner").hidden = !DEMO;
+  if (await checkUpdate()) return;
   try {
     const user = await store.init();
     if (user) await start(); else viewLogin();
