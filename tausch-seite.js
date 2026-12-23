@@ -1,6 +1,6 @@
 // Öffentliche Tauschliste (ohne Login). Fragt nur die Datenbankfunktion tauschliste() ab.
 // Der Schlüssel steht hinter dem # im Link und wird deshalb nicht an den Webserver geschickt.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=202612231042";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=202612231045";
 
 const THEMES = [["pokemon", "⚡ Pokémon"], ["onepiece", "🏴‍☠️ One Piece"], ["matchattax", "⚽ Match Attax"]];
 const LANGS = { de: "Deutsch", en: "Englisch", ja: "Japanisch", fr: "Französisch", it: "Italienisch", es: "Spanisch", andere: "Andere Sprache" };

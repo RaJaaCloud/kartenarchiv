@@ -1,10 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612231042";
-import { openCamera } from "./camera.js?v=202612231042";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612231042";
-import { createTrade } from "./tausch.js?v=202612231042";
+import { store, DEMO } from "./store.js?v=202612231045";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612231045";
+import { createTrade } from "./tausch.js?v=202612231045";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612231042";
+export const APP_VERSION = "202612231045";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -364,26 +363,23 @@ function viewQuestions() {
 // ------------------------------------------------------------------
 // Neue Karte
 // ------------------------------------------------------------------
-// camera = true: eigene Kameraansicht mit Mediathek-Symbol (für Vorder- und Rückseite)
+// camera = true: öffnet direkt die iPhone-Kamera (für Vorder- und Rückseite beim Anlegen).
+// Ohne camera kann man aufnehmen oder ein vorhandenes Foto wählen.
 function photoField(label, key, files, required, camera = false) {
   const prev = h("img", { class: "preview", alt: "", hidden: true });
-  const take = (f) => {
-    if (!f) return;
-    files[key] = f;
-    prev.src = URL.createObjectURL(f);
-    prev.hidden = false;
-    btn.classList.add("done");
-    btn.querySelector(".lbl").textContent = `${label} ✓`;
-  };
-  const input = h("input", { type: "file", accept: "image/*", hidden: true,
-    onchange: (e) => take(e.target.files[0]) });
-  const pick = async () => {
-    if (!camera) return input.click();
-    const r = await openCamera(label);
-    if (r === "fallback") input.click(); else take(r);
-  };
+  const input = h("input", { type: "file", accept: "image/*", capture: camera ? "environment" : null, hidden: true,
+    onchange: (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      files[key] = f;
+      prev.src = URL.createObjectURL(f);
+      prev.hidden = false;
+      btn.classList.add("done");
+      btn.querySelector(".lbl").textContent = `${label} ✓`;
+    } });
+  const pick = () => input.click();
   const btn = h("button", { type: "button", class: "photo-btn", onclick: pick },
-    h("span", { class: "lbl" }, label + (required ? " *" : "")), h("small", {}, "Foto aufnehmen oder auswählen"));
+    h("span", { class: "lbl" }, label + (required ? " *" : "")), h("small", {}, camera ? "Kamera öffnet sich" : "Foto aufnehmen oder auswählen"));
   return h("div", { class: "photo-field" }, btn, input, prev);
 }
 
