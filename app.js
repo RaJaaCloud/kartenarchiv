@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612230016";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612230016";
-import { createTrade } from "./tausch.js?v=202612230016";
+import { store, DEMO } from "./store.js?v=202612230030";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612230030";
+import { createTrade } from "./tausch.js?v=202612230030";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612230016";
+export const APP_VERSION = "202612230030";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -301,7 +301,7 @@ function viewArchive() {
     h("div", { class: "searchbar" },
       searchInput,
       h("label", { class: "camsearch", title: "Karte fotografieren und suchen" }, "📷",
-        h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: photoSearch }))),
+        h("input", { type: "file", accept: "image/*", hidden: true, onchange: photoSearch }))),
     photoBox,
     ...(store.user?.role === "admin" && state.listings
       ? [h("button", { class: "secondary wide", onclick: () => go("angebote") }, "🏷️ Angebote zusammenstellen")] : []),
@@ -365,7 +365,7 @@ function viewQuestions() {
 // ------------------------------------------------------------------
 function photoField(label, key, files, required) {
   const prev = h("img", { class: "preview", alt: "", hidden: true });
-  const input = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true,
+  const input = h("input", { type: "file", accept: "image/*", hidden: true,
     onchange: (e) => {
       const f = e.target.files[0];
       if (!f) return;
