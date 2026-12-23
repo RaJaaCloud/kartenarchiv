@@ -1,8 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612230004";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612230004";
+import { store, DEMO } from "./store.js?v=202612230016";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612230016";
+import { createTrade } from "./tausch.js?v=202612230016";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612230004";
+export const APP_VERSION = "202612230016";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -328,13 +329,21 @@ function viewTop() {
 // ------------------------------------------------------------------
 // Doppelte
 // ------------------------------------------------------------------
-function viewDuplicates() {
+const trade = createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num, norm, sortCards, dupKey, owned,
+  setImg, photoPath, toast, refresh, go });
+
+function viewDuplicates(part = "doppelte") {
+  const root = h("div");
+  $view.append(trade.switcher(part), root);
+  if (part === "liste") return trade.viewList(root);
+  if (part === "hilfe") return trade.viewHelper(root);
+
   const groups = new Map();
   for (const c of state.cards.filter(owned)) { const k = dupKey(c); if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); } }
   const dups = [...groups.values()].filter((g) => g.length > 1)
     .sort((a, b) => b.length - a.length || (b[0].value_eur ?? 0) - (a[0].value_eur ?? 0));
   const counts = dupCounts(state.cards);
-  $view.append(h("h2", { class: "page" }, "🔁 Doppelte Karten"),
+  root.append(h("h2", { class: "page" }, "🔁 Doppelte Karten"),
     h("p", { class: "hint" }, "Diese Karten habt ihr mehrfach. Sie eignen sich am besten zum Tauschen oder Verkaufen."),
     h("div", {}, dups.length ? dups.map((g) => cardRow(sortCards(g)[0], { counts }))
       : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt.")));
@@ -754,9 +763,9 @@ function listingEditor(l) {
         price.hidden = ed.kind !== "aussuch" || !e.target.checked;
         suggestTitle(); renderSummary();
       } });
-      return h("label", { class: "pick" }, box,
-        h("span", { class: "pick-main" }, c.name || "?", h("small", {}, [c.card_number && `Nr. ${c.card_number}`, c.variant, c.language !== "de" && c.language?.toUpperCase()].filter(Boolean).join(" · "))),
-        h("span", { class: "pick-val" }, euro(c.value_eur)), price);
+      return h("label", { class: "pickrow" }, box,
+        h("span", { class: "pickrow-main" }, c.name || "?", h("small", {}, [c.card_number && `Nr. ${c.card_number}`, c.variant, c.language !== "de" && c.language?.toUpperCase()].filter(Boolean).join(" · "))),
+        h("span", { class: "pickrow-val" }, euro(c.value_eur)), price);
     }));
     if (!vis.length) listEl.replaceChildren(h("p", { class: "empty" }, "Keine passenden Karten. Karten in anderen Angeboten oder bereits verkaufte werden nicht angezeigt."));
     renderSummary();
@@ -864,6 +873,8 @@ async function start() {
   lo.textContent = `${store.user.name} · Abmelden`;
   await refresh();
   go("archiv");
+  // Fotos der geteilten Tauschliste nachziehen (z. B. für neue Doppelte)
+  trade.syncPhotos().catch((err) => console.error("Tauschfotos", err));
 }
 
 document.getElementById("btn-logout").addEventListener("click", async () => { await store.logout(); viewLogin(); });
