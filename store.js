@@ -1,8 +1,9 @@
 // Datenzugriff: Supabase (echt) oder lokaler Demo-Speicher.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612222253";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612230000";
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const BUCKET = "karten";
+const TRADE_BUCKET = "tausch"; // öffentliche, verkleinerte Fotokopien für die Tauschliste
 const PHOTO_FIELDS = ["front", "back", "pack", "receipt"];
 
 function loginEmail(name) {
@@ -120,6 +121,87 @@ class SupabaseStore {
     this.urlCache.set(key, { url: data.signedUrl, exp: Date.now() + 50 * 60 * 1000 });
     return data.signedUrl;
   }
+
+  // ---- Tauschliste ----
+  tradeLinks = true;
+  async listWishes() {
+    const { data, error } = await this.sb.from("wishes").select("*").order("created_at");
+    if (error) throw error;
+    return data;
+  }
+
+  async saveWish(id, fields) {
+    const t = this.sb.from("wishes");
+    const { error } = await (id ? t.update(fields).eq("id", id) : t.insert(fields));
+    if (error) throw error;
+  }
+
+  async deleteWish(id) {
+    const { error } = await this.sb.from("wishes").delete().eq("id", id);
+    if (error) throw error;
+  }
+
+  async getTradeShare() {
+    const { data, error } = await this.sb.from("trade_share").select("token, active").maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  // renew: neuer Schlüssel, der alte Link und die alten Fotoadressen werden ungültig
+  async setTradeShare({ active, renew = false }) {
+    const row = { id: 1, active };
+    if (renew) row.token = crypto.randomUUID();
+    const { data, error } = await this.sb.from("trade_share").upsert(row).select("token, active").single();
+    if (error) throw error;
+    if (renew) await this.syncTradePhotos([]);
+    return data;
+  }
+
+  // Nacheinander, damit sich zwei Abgleiche nicht in die Quere kommen
+  syncTradePhotos(cards) {
+    const run = () => this._syncTradePhotos(cards);
+    this.tradeSync = (this.tradeSync || Promise.resolve()).then(run, run);
+    return this.tradeSync;
+  }
+
+  async _syncTradePhotos(cards) {
+    const share = await this.getTradeShare();
+    // Nur zugeschnittene Fotos: auf dem Original könnte etwas von zu Hause zu sehen sein
+    const wanted = new Map((share?.active ? cards : [])
+      .filter((c) => c.front_path?.includes("/front-zugeschnitten-")).map((c) => [c.id, c.front_path]));
+    const { data: rows, error } = await this.sb.from("trade_photos").select("*");
+    if (error) throw error;
+    const files = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error: e } = await this.sb.storage.from(TRADE_BUCKET).list("", { limit: 1000, offset });
+      if (e) throw e;
+      files.push(...data.map((f) => f.name));
+      if (data.length < 1000) break;
+    }
+    const keep = rows.filter((r) => wanted.get(r.card_id) === r.source_path && files.includes(r.public_path));
+    const keepPaths = new Set(keep.map((r) => r.public_path));
+    const oldFiles = files.filter((f) => !keepPaths.has(f));
+    for (let i = 0; i < oldFiles.length; i += 100) {
+      const { error: e } = await this.sb.storage.from(TRADE_BUCKET).remove(oldFiles.slice(i, i + 100));
+      if (e) throw e;
+    }
+    for (const r of rows.filter((x) => !keep.includes(x))) {
+      const { error: e } = await this.sb.from("trade_photos").delete().eq("card_id", r.card_id);
+      if (e) throw e;
+    }
+    const have = new Set(keep.map((r) => r.card_id));
+    for (const [cardId, source] of wanted) {
+      if (have.has(cardId)) continue;
+      const { data: blob, error: e1 } = await this.sb.storage.from(BUCKET).download(source);
+      if (e1) throw e1;
+      const path = `${crypto.randomUUID()}.jpg`;
+      const { error: e2 } = await this.sb.storage.from(TRADE_BUCKET)
+        .upload(path, await compressImage(blob, 800, 0.8), { contentType: "image/jpeg", cacheControl: "3600" });
+      if (e2) throw e2;
+      const { error: e3 } = await this.sb.from("trade_photos").insert({ card_id: cardId, source_path: source, public_path: path });
+      if (e3) throw e3;
+    }
+  }
 }
 
 // ------------------------------------------------------------------
@@ -194,6 +276,18 @@ class DemoStore {
     this.urlCache.set(path, url);
     return url;
   }
+  // Tauschliste: im Demo-Modus nur Wünsche, kein Link zum Teilen
+  tradeLinks = false;
+  async listWishes() { return JSON.parse(localStorage.getItem("demo-wishes") || "[]"); }
+  async saveWish(id, fields) {
+    const all = await this.listWishes();
+    const next = id ? all.map((w) => (w.id === id ? { ...w, ...fields } : w)) : [...all, { id: crypto.randomUUID(), ...fields }];
+    localStorage.setItem("demo-wishes", JSON.stringify(next));
+  }
+  async deleteWish(id) {
+    localStorage.setItem("demo-wishes", JSON.stringify((await this.listWishes()).filter((w) => w.id !== id)));
+  }
+  async syncTradePhotos() {}
 }
 
 export const store = DEMO ? new DemoStore() : new SupabaseStore();
