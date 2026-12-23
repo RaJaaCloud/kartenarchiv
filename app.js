@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612222359";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612222359";
-import { createTrade } from "./tausch.js?v=202612222359";
+import { store, DEMO } from "./store.js?v=202612230000";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612230000";
+import { createTrade } from "./tausch.js?v=202612230000";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612222359";
+export const APP_VERSION = "202612230000";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });

@@ -184,3 +184,4 @@ body.public { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .offer img { width: 100%; aspect-ratio: 5/7; object-fit: contain; display: block; }
 .offer small { color: var(--muted); font-size: 12px; }
 .offer .chip { align-self: flex-start; }
+.adbtn { margin: 10px 0; }

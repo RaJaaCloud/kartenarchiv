@@ -15,7 +15,7 @@ Läuft im Handy-Browser und lässt sich zum Startbildschirm hinzufügen.
 - Rückfragen von Claude, wenn eine Karte nicht sicher erkannt wurde.
 - Alle Felder manuell änderbar; Löschen nur für Admin.
 - Verkauf (Teil 2): Haken „Verkaufen“, Preis, Format (Sofortkauf/Auktion), Plattform, Verkaufsstatus; Filter „Verkauf“. Verkaufte Karten zählen nicht mehr zu Wert und Doppelten. Nur Admins dürfen Verkaufsfelder ändern (in der Datenbank abgesichert).
-- Tauschliste (Tab „Doppelt“): „Wir bieten“ kommt automatisch aus den Doppelten, „Wir suchen“ wird eingetragen, die Tauschhilfe vergleicht die Werte. Admins können einen Link (`tausch.html#…`) einschalten; ohne Login gibt die Datenbank darüber nur die Kartendaten der Tauschliste frei (Funktion `tauschliste`), Fotos sind verkleinerte Kopien im Bucket `tausch`.
+- Tauschliste (Tab „Doppelt“): „Wir bieten“ kommt automatisch aus den Doppelten, „Wir suchen“ wird eingetragen, die Tauschhilfe vergleicht die Werte. Admins können einen Link (`tausch.html#…`) einschalten; ohne Login gibt die Datenbank darüber nur die Kartendaten der Tauschliste frei (Funktion `tauschliste`), Fotos sind verkleinerte Kopien im Bucket `tausch`. Für Kleinanzeigen erzeugt die App Titel, Text und Fotos zum Kopieren; eingestellt wird von Hand (keine Anbindung).
 
 ## Einrichtung
 1. Supabase-Projekt anlegen (Region Frankfurt), `supabase/schema.sql` danach `supabase/002_verkauf.sql` und `supabase/003_tauschliste.sql` im SQL Editor ausführen.

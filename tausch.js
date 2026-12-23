@@ -39,6 +39,55 @@ export function fairness(give, get) {
   return { level, give: a / 100, get: b / 100, diff: diff / 100 };
 }
 
+// Grenzen einer kostenlosen Anzeige bei Kleinanzeigen
+export const AD_LIMITS = { title: 65, text: 4000, photos: 20 };
+
+// Titel und Text für eine Tauschanzeige. Bewusst ohne Link, Namen und Werte.
+// offers: sortierte Angebote aus tradeOffers(), themes: [{ id, label }]
+export function adText(offers, wishes, themes) {
+  const used = themes.filter((t) => offers.some((o) => o.card.theme === t.id) || wishes.some((w) => w.theme === t.id));
+  const title = [`Tausche ${used.map((t) => t.label).join(", ")} Karten, viele Doppelte`, `Tausche ${used.map((t) => t.label).join(", ")} Karten`]
+    .find((x) => x.length <= AD_LIMITS.title) || "Tausche Sammelkarten";
+  const line = (c, n = 1) => `- ${[c.card_number && `Nr. ${c.card_number}`, c.name].filter(Boolean).join(" ")}` +
+    `${c.variant ? `, ${c.variant}` : ""}${c.language && c.language !== "de" ? ` (${c.language.toUpperCase()})` : ""}${n > 1 ? ` (${n}x)` : ""}`;
+  // Zeilen unter Überschriften aus Thema und Set, damit der Setname nur einmal dasteht
+  const block = (items) => {
+    const groups = new Map();
+    for (const { card, n } of items) {
+      const theme = themes.find((t) => t.id === card.theme)?.label || "";
+      const head = card.set_name ? (card.set_name.includes(theme) ? card.set_name : `${theme}, ${card.set_name}`) : theme;
+      if (!groups.has(head)) groups.set(head, []);
+      groups.get(head).push(line(card, n));
+    }
+    return [...groups].flatMap(([head, lines]) => [`${head}:`, ...lines]);
+  };
+  // Kürzt auf die erlaubte Länge und sagt, wie viele Zeilen fehlen
+  const fit = (lines, max) => {
+    const total = lines.filter((l) => l.startsWith("- ")).length;
+    const out = [];
+    let length = 0, shown = 0;
+    for (const l of lines) {
+      if (length + l.length + 1 > max - 40) break;
+      out.push(l); length += l.length + 1;
+      if (l.startsWith("- ")) shown++;
+    }
+    if (shown < total) {
+      if (out.length && !out.at(-1).startsWith("- ")) out.pop();
+      out.push(`- und ${total - shown} weitere, einfach fragen`);
+    }
+    return out;
+  };
+  const intro = ["Hallo, wir tauschen doppelte Sammelkarten.", ""];
+  const outro = ["", "Privater Tausch, Abholung oder Versand nach Absprache.", "Schreib gern, welche Karten Dich interessieren und was Du zum Tauschen hast."];
+  const room = AD_LIMITS.text - [...intro, ...outro].join("\n").length - 60;
+  const wishLines = fit(block(wishes.map((w) => ({ card: w, n: 1 }))), Math.floor(room / 3));
+  const offerLines = fit(block(offers.map((o) => ({ card: o.card, n: o.copies.length }))), room - wishLines.join("\n").length);
+  return { title, text: [...intro,
+    ...(offerLines.length ? ["WIR BIETEN", ...offerLines] : []),
+    ...(wishLines.length ? [offerLines.length ? "\nWIR SUCHEN" : "WIR SUCHEN", ...wishLines] : []),
+    ...outro].join("\n") };
+}
+
 export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num, norm, sortCards, dupKey, owned,
   setImg, photoPath, toast, refresh, go }) {
   // Angefangener Tausch; bleibt beim Wechsel zwischen den Ansichten erhalten
@@ -174,16 +223,78 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
         } }, "Haben wir")));
   }
 
+  // ---------------------------------------------------------------- Anzeige für Kleinanzeigen
+  function adBox(list, wishes) {
+    const box = h("section", { class: "tradebox form" });
+    const themes = THEMES.filter((t) => list.some((o) => o.card.theme === t.id));
+    let theme = "";
+    const copy = async (field, what) => {
+      try { await navigator.clipboard.writeText(field.value); toast(`${what} kopiert.`); }
+      catch { field.select(); toast("Bitte den markierten Text von Hand kopieren."); }
+    };
+
+    function photoButton(chosen) {
+      // Das Teilen-Fenster öffnet nur direkt nach einem Tipp, deshalb erst laden, dann speichern
+      const btn = h("button", { type: "button", class: "secondary", disabled: !chosen.length, onclick: async () => {
+        btn.disabled = true; btn.textContent = "Fotos werden geladen …";
+        try {
+          const files = await Promise.all(chosen.map(async (c, i) => {
+            const r = await fetch(await store.photoUrl(c.front_path));
+            if (!r.ok) throw new Error("Foto nicht geladen");
+            return new File([await r.blob()], `karte-${String(i + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" });
+          }));
+          const save = h("button", { type: "button", class: "secondary", onclick: async () => {
+            if (navigator.canShare?.({ files })) {
+              try { await navigator.share({ files }); } catch (err) { if (err.name !== "AbortError") toast("Speichern hat nicht geklappt."); }
+              return;
+            }
+            for (const f of files) {
+              const url = URL.createObjectURL(f);
+              h("a", { href: url, download: f.name }).click();
+              setTimeout(() => URL.revokeObjectURL(url), 60000);
+              await new Promise((res) => setTimeout(res, 250));
+            }
+          } }, `${files.length} Fotos speichern`);
+          btn.replaceWith(save);
+        } catch (err) { console.error(err); btn.disabled = false; btn.textContent = "Fotos noch einmal laden"; toast("Die Fotos konnten nicht geladen werden."); }
+      } }, `Fotos laden (${chosen.length})`);
+      return btn;
+    }
+
+    const render = () => {
+      const offersFor = list.filter((o) => !theme || o.card.theme === theme);
+      const ad = adText(offersFor, wishes.filter((w) => !theme || w.theme === theme), THEMES);
+      // Nur zugeschnittene Fotos, die wertvollsten Karten zuerst
+      const chosen = offersFor.map((o) => o.card).filter((c) => c.front_path?.includes("/front-zugeschnitten-"))
+        .sort((a, b) => (b.value_eur ?? 0) - (a.value_eur ?? 0)).slice(0, AD_LIMITS.photos);
+      const title = h("input", { value: ad.title, maxlength: AD_LIMITS.title });
+      const text = h("textarea", { rows: 10, maxlength: AD_LIMITS.text, value: ad.text });
+      box.replaceChildren(
+        h("h3", {}, "📣 Anzeige für Kleinanzeigen"),
+        h("p", { class: "hint" }, "Text und Fotos hier holen und die Anzeige bei Kleinanzeigen selbst einstellen, am besten unter „Verschenken & Tauschen“, „Tauschen“. Ohne Link, Namen und Werte."),
+        themes.length > 1 ? h("label", {}, "Welche Karten?", h("select", { onchange: (e) => { theme = e.target.value; render(); } },
+          h("option", { value: "" }, "Alle"), themes.map((t) => h("option", { value: t.id, selected: t.id === theme }, t.label)))) : "",
+        h("label", {}, "Titel", title),
+        h("button", { type: "button", class: "secondary", onclick: () => copy(title, "Titel") }, "Titel kopieren"),
+        h("label", {}, "Text", text),
+        h("button", { type: "button", class: "secondary", onclick: () => copy(text, "Text") }, "Text kopieren"),
+        photoButton(chosen));
+    };
+    render();
+    return box;
+  }
+
   async function viewList(root) {
     const list = sortCards(offers().map((o) => o.card)).map((c) => offers().find((o) => o.card === c));
     const active = list.filter((o) => !o.hidden);
     const linkSlot = h("div");
+    const adSlot = h("div");
     const wishSlot = h("div");
     root.append(linkSlot,
       h("div", { class: "group" }, h("h2", {}, "🎁 Wir bieten", h("small", {}, countLabel(active.reduce((s, o) => s + o.copies.length, 0))))),
       h("p", { class: "hint" }, "Kommt automatisch aus dem Archiv. Euer schönstes Exemplar bleibt immer bei euch. Karten im Verkauf fehlen hier."),
       ...(list.length ? list.map(offerRow) : [h("p", { class: "empty" }, "Noch keine Karten zum Tauschen übrig.")]),
-      wishSlot);
+      wishSlot, adSlot);
 
     async function wishes() {
       let rows;
@@ -194,6 +305,9 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
         ...rows.map((w) => wishRow(w, () => edit(w), wishes)),
         rows.length ? "" : h("p", { class: "hint" }, "Hier tragt ihr Karten ein, die euch noch fehlen."),
         h("button", { class: "secondary", onclick: () => edit(null) }, "＋ Wunschkarte eintragen"));
+      // Kontakt mit Fremden ist Sache der Erwachsenen, deshalb nur für Admins
+      if (isAdmin() && (active.length || rows.length)) adSlot.replaceChildren(h("button", { class: "secondary adbtn",
+        onclick: () => adSlot.replaceChildren(adBox(active, rows)) }, "📣 Anzeige für Kleinanzeigen"));
       return true;
     }
     if (!(await wishes()) || !isAdmin()) return;
