@@ -1,8 +1,8 @@
-import { store, DEMO } from "./store.js?v=202612222253";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612222253";
+import { store, DEMO } from "./store.js?v=202612230003";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612230003";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612222253";
+export const APP_VERSION = "202612230003";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -133,10 +133,10 @@ function photoPath(c, side) {
 // ------------------------------------------------------------------
 // Zustand und Navigation
 // ------------------------------------------------------------------
-const state = { cards: [], tab: "archiv", filter: "alle", search: "" };
+const state = { cards: [], listings: [], tab: "archiv", filter: "alle", search: "" };
 
 async function refresh() {
-  state.cards = await store.listCards();
+  [state.cards, state.listings] = await Promise.all([store.listCards(), store.listListings()]);
   const open = state.cards.filter((c) => c.status === "frage").length;
   const badge = document.getElementById("badge-fragen");
   badge.hidden = !open;
@@ -148,7 +148,7 @@ function go(tab, arg) {
   state.arg = arg;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard };
+  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard, angebote: viewListings };
   $view.replaceChildren();
   views[tab](arg);
 }
@@ -217,7 +217,8 @@ function cardRow(c, { counts, rank } = {}) {
         c.language && c.language !== "de" ? h("span", { class: "chip" }, c.language.toUpperCase()) : null,
         c.variant ? h("span", { class: "chip" }, c.variant) : null,
         c.grading_recommendation === "ja" ? h("span", { class: "chip psa" }, "PSA") : null,
-        c.sale_status ? h("span", { class: `chip sale sale-${c.sale_status}` }, SALE_LABEL[c.sale_status]) : null)),
+        c.sale_status ? h("span", { class: `chip sale sale-${c.sale_status}` }, SALE_LABEL[c.sale_status]) : null,
+        c.listing_id ? h("span", { class: "chip" }, LISTING_KIND[listingOf(c)?.kind] || "Angebot") : null)),
     h("div", { class: "row-right" },
       h("div", { class: "value" }, c.value_eur != null ? euro(c.value_eur) : ""),
       count > 1 ? h("div", { class: `dup dup-${Math.min(count, 3)}` }, `${count}×`) : null));
@@ -301,6 +302,8 @@ function viewArchive() {
       h("label", { class: "camsearch", title: "Karte fotografieren und suchen" }, "📷",
         h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: photoSearch }))),
     photoBox,
+    ...(store.user?.role === "admin" && state.listings
+      ? [h("button", { class: "secondary wide", onclick: () => go("angebote") }, "🏷️ Angebote zusammenstellen")] : []),
     h("div", { class: "filters" }, filters.map(([id, label]) =>
       h("button", { class: state.filter === id ? "on" : "", onclick: (e) => {
         state.filter = id;
@@ -489,7 +492,7 @@ async function viewCard(id) {
     e.preventDefault();
     const fd = new FormData(form);
     const fields = {};
-    const numeric = ["purchase_price", "value_eur", "value_low_eur", "value_high_eur", "grading_value_after_eur", "sale_price_eur", "sold_price_eur"];
+    const numeric = ["purchase_price", "value_eur", "value_low_eur", "value_high_eur", "grading_value_after_eur", "sale_price_eur", "sold_price_eur", "best_offer_min_eur"];
     const ints = ["year", "number_sort", "authenticity_pct"];
     for (const [k, v] of fd.entries()) {
       if (v instanceof File) continue;
@@ -592,12 +595,22 @@ function saleFieldset(c, isAdmin, inp, sel) {
   const box = h("input", { type: "checkbox", name: "for_sale", checked: c.for_sale, disabled: locked,
     onchange: (e) => { if (e.target.checked && !price.value && c.value_eur != null) price.value = String(c.value_eur).replace(".", ","); } });
   const extra = c.sale_status && c.sale_status !== "vorgemerkt";
+  const l = listingOf(c);
+  const single = !c.listing_id;
+  const hasBestOffer = "best_offer" in c;
   return h("fieldset", {}, h("legend", {}, "🏷️ Verkauf"),
     h("label", { class: "check" }, box, "Verkaufen"),
     locked ? h("p", { class: "hint" }, "Das Angebot läuft gerade. Zum Zurückziehen bitte erst auf eBay beenden.") : null,
+    l ? h("div", { class: "inlisting" },
+      h("p", {}, h("b", {}, LISTING_KIND[l.kind] + ": "), l.title),
+      h("button", { type: "button", class: "secondary", onclick: () => go("angebote", l.id) }, "Angebot öffnen")) : null,
+    single ? h("p", { class: "hint" }, "Angebotsart: Einzelkarte. Für Aussuch-Angebote und Pakete: Archiv → „Angebote zusammenstellen“.") : null,
     h("div", { class: "two" },
-      h("label", {}, "Verkaufspreis €", price),
-      sel("Format", "sale_format", SALE_FORMATS, false)),
+      l?.kind === "paket" ? h("span") : h("label", {}, l ? "Preis in diesem Angebot €" : "Verkaufspreis €", price),
+      single ? sel("Format", "sale_format", SALE_FORMATS, false) : h("span")),
+    single && hasBestOffer ? h("div", { class: "two" },
+      h("label", { class: "check" }, h("input", { type: "checkbox", name: "best_offer", checked: c.best_offer }), "Preisvorschlag erlauben"),
+      inp("Vorschläge unter € ablehnen", "best_offer_min_eur", { decimal: true })) : null,
     c.value_eur != null ? h("p", { class: "hint" }, `Geschätzter Wert: ${euro(c.value_eur)}` +
       (c.value_low_eur != null ? ` (${euro(c.value_low_eur)} – ${euro(c.value_high_eur)})` : "")) : null,
     sel("Plattform", "sale_platform", [["ebay", "eBay"], ["cardmarket", "Cardmarket (von Hand)"]], false),
@@ -620,10 +633,201 @@ function saleFields(c, form, fields) {
   if (status === "verkauft" && c.sale_status !== "verkauft") out.sold_at = new Date().toISOString();
   if (status !== "verkauft" && c.sale_status === "verkauft") out.sold_at = null;
   out.for_sale = forSale && status !== "verkauft";
+  if (!out.for_sale && c.listing_id && status !== "verkauft") out.listing_id = null; // Haken weg = raus aus dem Angebot
+  const bo = form.querySelector("[name=best_offer]");
+  if (bo) out.best_offer = bo.checked;
   out.sale_status = status;
   if (out.sale_status === "fehler" && c.sale_status === "fehler") out.sale_error = c.sale_error;
   else if (out.sale_status !== "fehler") out.sale_error = null;
   return out;
+}
+
+// ------------------------------------------------------------------
+// Angebote zusammenstellen: Aussuch-Angebot (eBay-Varianten) oder Paket
+// ------------------------------------------------------------------
+const LISTING_KIND = { aussuch: "Aussuch-Angebot", paket: "Paket" };
+const LISTING_STATUS = { vorgemerkt: "Vorgemerkt", wird_eingestellt: "Wird eingestellt", online: "Online", beendet: "Beendet", fehler: "Fehler" };
+const MAX_VARIANTS = 250; // eBay-Grenze je Angebot mit Varianten
+const listingOf = (c) => c.listing_id ? state.listings?.find((l) => l.id === c.listing_id) : null;
+// Match Attax: Verein steht in Klammern hinter dem Namen; sonst gruppieren wir nach Set.
+const clubOf = (c) => String(c.name ?? "").match(/\(([^()]+)\)\s*$/)?.[1] ?? null;
+const groupOf = (c) => (c.theme === "matchattax" ? clubOf(c) : c.set_name) || "Ohne Angabe";
+
+function viewListings(arg) {
+  if (store.user?.role !== "admin") { go("archiv"); return; }
+  if (!state.listings) {
+    $view.append(h("h2", { class: "page" }, "🏷️ Angebote"),
+      h("p", { class: "hint" }, "Noch nicht eingerichtet: Datenbank-Update supabase/003_angebote.sql fehlt."));
+    return;
+  }
+  if (arg) { listingEditor(arg === "neu" ? null : state.listings.find((l) => l.id === arg)); return; }
+  const cardsOf = (l) => state.cards.filter((c) => c.listing_id === l.id);
+  $view.append(
+    h("button", { class: "link back", onclick: () => go("archiv") }, "← Zurück"),
+    h("h2", { class: "page" }, "🏷️ Angebote"),
+    h("p", { class: "hint" }, "Einzelkarten stellst du direkt an der Karte zum Verkauf. Hier fasst du mehrere Karten zusammen: als Aussuch-Angebot (Käufer wählt einzelne Karten aus einem Angebot) oder als Themen- oder Vereinspaket (alle Karten zusammen zu einem Preis)."),
+    h("button", { class: "primary", onclick: () => go("angebote", "neu") }, "＋ Neues Angebot zusammenstellen"),
+    ...(state.listings.length ? state.listings.map((l) => {
+      const cs = cardsOf(l);
+      const info = l.kind === "paket"
+        ? `${cs.length} Karten · ${euro(l.price_eur)} · ${l.sale_format === "auktion" ? "Auktion" : "Sofortkauf"}${l.best_offer ? " · Preisvorschlag" : ""}`
+        : `${cs.filter(owned).length} Karten zum Aussuchen · ${euro(Math.min(...cs.map((c) => Number(c.sale_price_eur) || Infinity)))} bis ${euro(Math.max(0, ...cs.map((c) => Number(c.sale_price_eur) || 0)))}`;
+      return h("button", { class: "row", onclick: () => go("angebote", l.id) },
+        h("div", { class: "row-main" },
+          h("div", { class: "row-title" }, l.title),
+          h("div", { class: "row-sub" }, `${LISTING_KIND[l.kind]} · ${info}`),
+          h("div", { class: "chips" }, h("span", { class: `chip sale sale-${l.status}` }, LISTING_STATUS[l.status]))));
+    }) : [h("p", { class: "empty" }, "Noch keine Angebote zusammengestellt.")]));
+}
+
+function listingEditor(l) {
+  const locked = l && ["wird_eingestellt", "online"].includes(l.status);
+  const ed = {
+    kind: l?.kind || "aussuch",
+    theme: l?.theme || "",
+    group: l?.group_label || "",
+    q: "",
+    sel: new Map(state.cards.filter((c) => l && c.listing_id === l.id).map((c) => [c.id, c.sale_price_eur ?? c.value_eur ?? null])),
+    titleTouched: !!l,
+  };
+  const candidates = () => state.cards.filter((c) => owned(c) && c.status !== "frage" &&
+    (c.listing_id ? c.listing_id === l?.id : !LOCKED_SALE.includes(c.sale_status)));
+  const visible = () => {
+    const words = norm(ed.q).split(" ").filter(Boolean);
+    return sortCards(candidates().filter((c) => (!ed.theme || c.theme === ed.theme) && (!ed.group || groupOf(c) === ed.group) &&
+      (!words.length || words.every((w) => norm([c.name, c.set_name, c.card_number, c.variant].join(" ")).includes(w)))));
+  };
+
+  const title = h("input", { name: "title", value: l?.title || "", placeholder: "Titel bei eBay (max. 80 Zeichen)", maxlength: 80,
+    oninput: () => { ed.titleTouched = true; } });
+  const suggestTitle = () => {
+    if (ed.titleTouched) return;
+    const t = themeOf(ed.theme);
+    const sets = [...new Set([...ed.sel.keys()].map((id) => state.cards.find((c) => c.id === id)?.set_name).filter(Boolean))];
+    const set = sets.length === 1 && sets[0] !== ed.group ? sets[0] : null;
+    // "Match Attax 2025/26" enthält das Thema schon
+    const head = set && t && norm(set).includes(norm(t.label)) ? [set] : [t?.label, set];
+    const parts = [...head, ed.group || null, ed.kind === "aussuch" ? "Karten zum Aussuchen" : "Kartenpaket"];
+    title.value = parts.filter(Boolean).join(" – ").slice(0, 80);
+  };
+  const pricePaket = h("input", { name: "price_eur", inputmode: "decimal", value: l?.price_eur ?? "" });
+  const fmt = h("select", { name: "sale_format" }, SALE_FORMATS.map(([v, t]) => h("option", { value: v, selected: (l?.sale_format || "festpreis") === v }, t)));
+  const bo = h("input", { type: "checkbox", checked: l?.best_offer });
+  const boMin = h("input", { inputmode: "decimal", value: l?.best_offer_min_eur ?? "" });
+  const paketBox = h("div", {},
+    h("div", { class: "two" }, h("label", {}, "Paketpreis €", pricePaket), h("label", {}, "Format", fmt)),
+    h("div", { class: "two" }, h("label", { class: "check" }, bo, "Preisvorschlag erlauben"), h("label", {}, "Vorschläge unter € ablehnen", boMin)));
+  const aussuchHint = h("p", { class: "hint" }, `Käufer wählen einzelne Karten aus. Preis je Karte unten. Immer Sofortkauf; Preisvorschlag erlaubt eBay hier nicht. Höchstens ${MAX_VARIANTS} Karten.`);
+  const summary = h("p", { class: "sum" });
+  const listEl = h("div", { class: "picklist" });
+
+  const groupSel = h("select", { onchange: (e) => { ed.group = e.target.value; suggestTitle(); renderList(); } });
+  const renderGroups = () => {
+    const groups = [...new Set(candidates().filter((c) => !ed.theme || c.theme === ed.theme).map(groupOf))].sort((a, b) => a.localeCompare(b, "de"));
+    groupSel.replaceChildren(h("option", { value: "" }, ed.theme === "matchattax" ? "Alle Vereine" : "Alle Sets"),
+      ...groups.map((g) => h("option", { value: g, selected: g === ed.group }, g)));
+  };
+  const renderSummary = () => {
+    const vals = [...ed.sel.keys()].map((id) => state.cards.find((c) => c.id === id)).filter(Boolean);
+    const worth = vals.reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
+    summary.textContent = `${vals.length} Karten ausgewählt · geschätzter Wert ${euro(worth)}`;
+    if (ed.kind === "paket" && !pricePaket.value && !l) pricePaket.placeholder = worth ? `Vorschlag: ${euro(worth)}` : "";
+  };
+  const renderKind = () => {
+    const [from, to] = ed.kind === "paket" ? ["Karten zum Aussuchen", "Kartenpaket"] : ["Kartenpaket", "Karten zum Aussuchen"];
+    if (title.value.endsWith(from)) title.value = title.value.slice(0, -from.length) + to;
+    paketBox.hidden = ed.kind !== "paket";
+    aussuchHint.hidden = ed.kind !== "aussuch";
+    kindBtns.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === ed.kind));
+    suggestTitle(); renderList();
+  };
+  const renderList = () => {
+    const vis = visible();
+    listEl.replaceChildren(...vis.map((c) => {
+      const on = ed.sel.has(c.id);
+      const price = h("input", { class: "pprice", inputmode: "decimal", value: ed.sel.get(c.id) ?? c.sale_price_eur ?? c.value_eur ?? "",
+        hidden: ed.kind !== "aussuch" || !on, disabled: locked,
+        oninput: (e) => ed.sel.set(c.id, num(e.target.value)) });
+      const box = h("input", { type: "checkbox", checked: on, disabled: locked, onchange: (e) => {
+        if (e.target.checked) ed.sel.set(c.id, num(price.value)); else ed.sel.delete(c.id);
+        price.hidden = ed.kind !== "aussuch" || !e.target.checked;
+        suggestTitle(); renderSummary();
+      } });
+      return h("label", { class: "pick" }, box,
+        h("span", { class: "pick-main" }, c.name || "?", h("small", {}, [c.card_number && `Nr. ${c.card_number}`, c.variant, c.language !== "de" && c.language?.toUpperCase()].filter(Boolean).join(" · "))),
+        h("span", { class: "pick-val" }, euro(c.value_eur)), price);
+    }));
+    if (!vis.length) listEl.replaceChildren(h("p", { class: "empty" }, "Keine passenden Karten. Karten in anderen Angeboten oder bereits verkaufte werden nicht angezeigt."));
+    renderSummary();
+  };
+
+  const kindBtns = h("div", { class: "seg" }, [["aussuch", "Aussuch-Angebot"], ["paket", "Themen-/Vereinspaket"]].map(([k, t]) =>
+    h("button", { type: "button", "data-k": k, disabled: locked, onclick: () => { ed.kind = k; renderKind(); } }, t)));
+
+  async function save() {
+    const ids = [...ed.sel.keys()];
+    if (ids.length < 2) { toast("Bitte mindestens 2 Karten auswählen."); return; }
+    if (ed.kind === "aussuch" && ids.length > MAX_VARIANTS) { toast(`Höchstens ${MAX_VARIANTS} Karten pro Aussuch-Angebot.`); return; }
+    if (!title.value.trim()) { toast("Bitte einen Titel eingeben."); return; }
+    if (ed.kind === "aussuch" && ids.some((id) => !(ed.sel.get(id) > 0))) { toast("Bitte für jede Karte einen Preis eintragen."); return; }
+    if (ed.kind === "paket" && !(num(pricePaket.value) > 0)) { toast("Bitte einen Paketpreis eintragen."); return; }
+    const fields = {
+      kind: ed.kind, title: title.value.trim(), theme: ed.theme || null, group_label: ed.group || null,
+      sale_format: ed.kind === "paket" ? fmt.value : "festpreis",
+      price_eur: ed.kind === "paket" ? num(pricePaket.value) : null,
+      best_offer: ed.kind === "paket" && bo.checked,
+      best_offer_min_eur: ed.kind === "paket" && bo.checked ? num(boMin.value) : null,
+    };
+    try {
+      const saved = await store.saveListing(fields, l?.id);
+      const before = state.cards.filter((c) => l && c.listing_id === l.id).map((c) => c.id);
+      const removed = before.filter((id) => !ed.sel.has(id));
+      await store.updateCards(removed, { listing_id: null, for_sale: false, sale_status: null });
+      await store.updateCards(ids, { listing_id: saved.id, for_sale: true, sale_status: "vorgemerkt" });
+      if (ed.kind === "aussuch") {
+        for (const id of ids) {
+          const c = state.cards.find((x) => x.id === id);
+          if (Number(c.sale_price_eur) !== ed.sel.get(id)) await store.updateCards([id], { sale_price_eur: ed.sel.get(id) });
+        }
+      }
+      await refresh();
+      toast("Angebot gespeichert.");
+      go("angebote");
+    } catch (err) { console.error(err); toast("Fehler: " + (err.message || err)); }
+  }
+  async function dissolve() {
+    if (!confirm("Angebot auflösen? Die Karten bleiben im Archiv und sind danach nicht mehr zum Verkauf vorgemerkt.")) return;
+    try {
+      await store.updateCards(state.cards.filter((c) => c.listing_id === l.id).map((c) => c.id), { listing_id: null, for_sale: false, sale_status: null });
+      await store.deleteListing(l.id);
+      await refresh(); toast("Angebot aufgelöst."); go("angebote");
+    } catch (err) { console.error(err); toast("Fehler: " + (err.message || err)); }
+  }
+
+  $view.append(
+    h("button", { class: "link back", onclick: () => go("angebote") }, "← Alle Angebote"),
+    h("h2", { class: "page" }, l ? "Angebot bearbeiten" : "Neues Angebot"),
+    h("div", {},
+      locked ? h("p", { class: "hint" }, "Das Angebot läuft gerade auf eBay und kann hier nicht geändert werden.") : null,
+      l?.error ? h("p", { class: "error" }, l.error) : null),
+    h("div", { class: "form" },
+      h("fieldset", {}, h("legend", {}, "Angebotsart"), kindBtns, aussuchHint, paketBox),
+      h("fieldset", {}, h("legend", {}, "Karten auswählen"),
+        h("div", { class: "two" },
+          h("label", {}, "Thema", h("select", { onchange: (e) => { ed.theme = e.target.value; ed.group = ""; renderGroups(); suggestTitle(); renderList(); } },
+            h("option", { value: "" }, "Alle Themen"), THEMES.map((t) => h("option", { value: t.id, selected: ed.theme === t.id }, t.label)))),
+          h("label", {}, "Verein / Set", groupSel)),
+        h("input", { type: "search", class: "search", placeholder: "Suchen …", oninput: (e) => { ed.q = e.target.value; renderList(); } }),
+        h("div", { class: "pickbar" },
+          h("button", { type: "button", class: "linkbtn", disabled: locked, onclick: () => { visible().forEach((c) => ed.sel.has(c.id) || ed.sel.set(c.id, c.sale_price_eur ?? c.value_eur ?? null)); suggestTitle(); renderList(); } }, "Alle angezeigten auswählen"),
+          h("button", { type: "button", class: "linkbtn", disabled: locked, onclick: () => { visible().forEach((c) => ed.sel.delete(c.id)); suggestTitle(); renderList(); } }, "Keine")),
+        summary, listEl),
+      h("fieldset", {}, h("legend", {}, "Titel"), title),
+      h("div", { class: "actions" },
+        locked ? null : h("button", { type: "button", class: "primary", onclick: save }, "Angebot speichern"),
+        l && !locked ? h("button", { type: "button", class: "danger", onclick: dissolve }, "Angebot auflösen") : null)));
+  renderGroups();
+  renderKind();
 }
 
 function fact(label, value, note) {

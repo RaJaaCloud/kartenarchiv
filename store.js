@@ -1,5 +1,5 @@
 // Datenzugriff: Supabase (echt) oder lokaler Demo-Speicher.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612222253";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612230003";
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const BUCKET = "karten";
@@ -101,6 +101,28 @@ class SupabaseStore {
     return data;
   }
 
+  // Angebote (Aussuch-Angebot, Paket). null = Tabelle fehlt noch (003_angebote.sql).
+  async listListings() {
+    const { data, error } = await this.sb.from("listings").select("*").order("created_at");
+    if (error) { console.warn(error); return null; }
+    return data;
+  }
+  async saveListing(fields, id) {
+    const q = id ? this.sb.from("listings").update(fields).eq("id", id) : this.sb.from("listings").insert(fields);
+    const { data, error } = await q.select().single();
+    if (error) throw error;
+    return data;
+  }
+  async deleteListing(id) {
+    const { error } = await this.sb.from("listings").delete().eq("id", id);
+    if (error) throw error;
+  }
+  async updateCards(ids, fields) {
+    if (!ids.length) return;
+    const { error } = await this.sb.from("cards").update(fields).in("id", ids);
+    if (error) throw error;
+  }
+
   async deleteCard(card) {
     const { error } = await this.sb.from("cards").delete().eq("id", card.id);
     if (error) throw error;
@@ -169,7 +191,7 @@ class DemoStore {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const card = { id, created_at: now, updated_at: now, status: "neu", origin: "keine_angabe",
-      language: "de", for_sale: false, sale_format: "festpreis", sale_platform: "ebay", ...fields, ...(await this.uploadPhotos(id, files)) };
+      language: "de", for_sale: false, sale_format: "festpreis", sale_platform: "ebay", listing_id: null, best_offer: false, ...fields, ...(await this.uploadPhotos(id, files)) };
     this._save([...this._all(), card]);
     return card;
   }
@@ -182,6 +204,25 @@ class DemoStore {
     return cards[i];
   }
   async deleteCard(card) { this._save(this._all().filter((c) => c.id !== card.id)); }
+  _listings() { return JSON.parse(localStorage.getItem("demo-listings") || "[]"); }
+  async listListings() { return this._listings(); }
+  async saveListing(fields, id) {
+    const all = this._listings();
+    const now = new Date().toISOString();
+    let l;
+    if (id) { const i = all.findIndex((x) => x.id === id); l = all[i] = { ...all[i], ...fields, updated_at: now }; }
+    else { l = { id: crypto.randomUUID(), created_at: now, updated_at: now, status: "vorgemerkt", sale_format: "festpreis", best_offer: false, ...fields }; all.push(l); }
+    localStorage.setItem("demo-listings", JSON.stringify(all));
+    return l;
+  }
+  async deleteListing(id) {
+    localStorage.setItem("demo-listings", JSON.stringify(this._listings().filter((x) => x.id !== id)));
+    this._save(this._all().map((c) => (c.listing_id === id ? { ...c, listing_id: null } : c)));
+  }
+  async updateCards(ids, fields) {
+    const set = new Set(ids);
+    this._save(this._all().map((c) => (set.has(c.id) ? { ...c, ...fields } : c)));
+  }
   async photoUrl(path) {
     if (!path) return null;
     if (this.urlCache.has(path)) return this.urlCache.get(path);
