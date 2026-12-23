@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612230030";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612230030";
-import { createTrade } from "./tausch.js?v=202612230030";
+import { store, DEMO } from "./store.js?v=202612230920";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612230920";
+import { createTrade } from "./tausch.js?v=202612230920";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612230030";
+export const APP_VERSION = "202612230920";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -661,7 +661,30 @@ const MAX_VARIANTS = 250; // eBay-Grenze je Angebot mit Varianten
 const listingOf = (c) => c.listing_id ? state.listings?.find((l) => l.id === c.listing_id) : null;
 // Match Attax: Verein steht in Klammern hinter dem Namen; sonst gruppieren wir nach Set.
 const clubOf = (c) => String(c.name ?? "").match(/\(([^()]+)\)\s*$/)?.[1] ?? null;
-const groupOf = (c) => (c.theme === "matchattax" ? clubOf(c) : c.set_name) || "Ohne Angabe";
+// Saison: Match Attax läuft über den Jahreswechsel (2025 -> 2025/26), sonst das Jahr.
+const seasonOf = (c) => c.year ? (c.theme === "matchattax" ? `${c.year}/${String((c.year + 1) % 100).padStart(2, "0")}` : String(c.year)) : null;
+// Set mit Saison, außer sie steht schon im Namen ("Match Attax 2025/26").
+function setLabel(c) {
+  const name = c.set_name || "Set unbekannt";
+  const season = seasonOf(c);
+  return season && !name.includes(season) && !(c.year && name.includes(String(c.year))) ? `${name} (${season})` : name;
+}
+const PICK_SORTS = [
+  ["nummer", "Kartennummer"],
+  ["name", "Name"],
+  ["verein", "Verein"],
+  ["wert-ab", "Wert: höchster zuerst"],
+  ["wert-auf", "Wert: niedrigster zuerst"],
+];
+function sortPick(cards, how) {
+  const byName = (a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), "de");
+  const val = (c) => Number(c.value_eur) || 0;
+  if (how === "name") return [...cards].sort(byName);
+  if (how === "verein") return [...cards].sort((a, b) => String(clubOf(a) ?? "~").localeCompare(String(clubOf(b) ?? "~"), "de") || byName(a, b));
+  if (how === "wert-ab") return [...cards].sort((a, b) => val(b) - val(a) || byName(a, b));
+  if (how === "wert-auf") return [...cards].sort((a, b) => val(a) - val(b) || byName(a, b));
+  return sortCards(cards);
+}
 
 function viewListings(arg) {
   if (store.user?.role !== "admin") { go("archiv"); return; }
@@ -695,17 +718,23 @@ function listingEditor(l) {
   const ed = {
     kind: l?.kind || "aussuch",
     theme: l?.theme || "",
+    // gespeichert ist Verein oder Set; renderGroups verwirft, was nicht passt
     group: l?.group_label || "",
+    set: l?.group_label || "",
+    sort: "nummer",
+    dupsOnly: false,
     q: "",
     sel: new Map(state.cards.filter((c) => l && c.listing_id === l.id).map((c) => [c.id, c.sale_price_eur ?? c.value_eur ?? null])),
     titleTouched: !!l,
   };
   const candidates = () => state.cards.filter((c) => owned(c) && c.status !== "frage" &&
     (c.listing_id ? c.listing_id === l?.id : !LOCKED_SALE.includes(c.sale_status)));
+  const counts = dupCounts(state.cards); // 2×, 3×, 4× … (verkaufte zählen nicht)
   const visible = () => {
     const words = norm(ed.q).split(" ").filter(Boolean);
-    return sortCards(candidates().filter((c) => (!ed.theme || c.theme === ed.theme) && (!ed.group || groupOf(c) === ed.group) &&
-      (!words.length || words.every((w) => norm([c.name, c.set_name, c.card_number, c.variant].join(" ")).includes(w)))));
+    return sortPick(candidates().filter((c) => (!ed.theme || c.theme === ed.theme) && (!ed.set || setLabel(c) === ed.set) &&
+      (!ed.group || clubOf(c) === ed.group) && (!ed.dupsOnly || (counts.get(dupKey(c)) || 1) > 1) &&
+      (!words.length || words.every((w) => norm([c.name, c.set_name, c.card_number, c.variant].join(" ")).includes(w)))), ed.sort);
   };
 
   const title = h("input", { name: "title", value: l?.title || "", placeholder: "Titel bei eBay (max. 80 Zeichen)", maxlength: 80,
@@ -713,8 +742,8 @@ function listingEditor(l) {
   const suggestTitle = () => {
     if (ed.titleTouched) return;
     const t = themeOf(ed.theme);
-    const sets = [...new Set([...ed.sel.keys()].map((id) => state.cards.find((c) => c.id === id)?.set_name).filter(Boolean))];
-    const set = sets.length === 1 && sets[0] !== ed.group ? sets[0] : null;
+    const sets = [...new Set([...ed.sel.keys()].map((id) => state.cards.find((c) => c.id === id)).filter((c) => c?.set_name).map(setLabel))];
+    const set = sets.length === 1 ? sets[0] : null;
     // "Match Attax 2025/26" enthält das Thema schon
     const head = set && t && norm(set).includes(norm(t.label)) ? [set] : [t?.label, set];
     const parts = [...head, ed.group || null, ed.kind === "aussuch" ? "Karten zum Aussuchen" : "Kartenpaket"];
@@ -732,10 +761,21 @@ function listingEditor(l) {
   const listEl = h("div", { class: "picklist" });
 
   const groupSel = h("select", { onchange: (e) => { ed.group = e.target.value; suggestTitle(); renderList(); } });
+  const setSel = h("select", { onchange: (e) => { ed.set = e.target.value; renderGroups(); suggestTitle(); renderList(); } });
+  const clubLabel = h("label", {}, "Verein", groupSel);
   const renderGroups = () => {
-    const groups = [...new Set(candidates().filter((c) => !ed.theme || c.theme === ed.theme).map(groupOf))].sort((a, b) => a.localeCompare(b, "de"));
-    groupSel.replaceChildren(h("option", { value: "" }, ed.theme === "matchattax" ? "Alle Vereine" : "Alle Sets"),
-      ...groups.map((g) => h("option", { value: g, selected: g === ed.group }, g)));
+    const inTheme = candidates().filter((c) => !ed.theme || c.theme === ed.theme);
+    // Sets nach Saison, neueste zuerst
+    const sets = [...new Map(inTheme.map((c) => [setLabel(c), c.year ?? 0])).entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "de")).map(([n]) => n);
+    if (ed.set && !sets.includes(ed.set)) ed.set = "";
+    setSel.replaceChildren(h("option", { value: "" }, "Alle Sets und Saisons"),
+      ...sets.map((n) => h("option", { value: n, selected: n === ed.set }, n)));
+    const clubs = [...new Set(inTheme.filter((c) => !ed.set || setLabel(c) === ed.set).map(clubOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+    if (ed.group && !clubs.includes(ed.group)) ed.group = "";
+    groupSel.replaceChildren(h("option", { value: "" }, "Alle Vereine"),
+      ...clubs.map((g) => h("option", { value: g, selected: g === ed.group }, g)));
+    clubLabel.hidden = !clubs.length;
   };
   const renderSummary = () => {
     const vals = [...ed.sel.keys()].map((id) => state.cards.find((c) => c.id === id)).filter(Boolean);
@@ -765,6 +805,7 @@ function listingEditor(l) {
       } });
       return h("label", { class: "pickrow" }, box,
         h("span", { class: "pickrow-main" }, c.name || "?", h("small", {}, [c.card_number && `Nr. ${c.card_number}`, c.variant, c.language !== "de" && c.language?.toUpperCase()].filter(Boolean).join(" · "))),
+        (counts.get(dupKey(c)) || 1) > 1 ? h("span", { class: `dup dup-${Math.min(counts.get(dupKey(c)), 3)}` }, `${counts.get(dupKey(c))}×`) : null,
         h("span", { class: "pickrow-val" }, euro(c.value_eur)), price);
     }));
     if (!vis.length) listEl.replaceChildren(h("p", { class: "empty" }, "Keine passenden Karten. Karten in anderen Angeboten oder bereits verkaufte werden nicht angezeigt."));
@@ -782,7 +823,7 @@ function listingEditor(l) {
     if (ed.kind === "aussuch" && ids.some((id) => !(ed.sel.get(id) > 0))) { toast("Bitte für jede Karte einen Preis eintragen."); return; }
     if (ed.kind === "paket" && !(num(pricePaket.value) > 0)) { toast("Bitte einen Paketpreis eintragen."); return; }
     const fields = {
-      kind: ed.kind, title: title.value.trim(), theme: ed.theme || null, group_label: ed.group || null,
+      kind: ed.kind, title: title.value.trim(), theme: ed.theme || null, group_label: ed.group || ed.set || null,
       sale_format: ed.kind === "paket" ? fmt.value : "festpreis",
       price_eur: ed.kind === "paket" ? num(pricePaket.value) : null,
       best_offer: ed.kind === "paket" && bo.checked,
@@ -824,12 +865,28 @@ function listingEditor(l) {
       h("fieldset", {}, h("legend", {}, "Angebotsart"), kindBtns, aussuchHint, paketBox),
       h("fieldset", {}, h("legend", {}, "Karten auswählen"),
         h("div", { class: "two" },
-          h("label", {}, "Thema", h("select", { onchange: (e) => { ed.theme = e.target.value; ed.group = ""; renderGroups(); suggestTitle(); renderList(); } },
+          h("label", {}, "Thema", h("select", { onchange: (e) => { ed.theme = e.target.value; ed.group = ""; ed.set = ""; renderGroups(); suggestTitle(); renderList(); } },
             h("option", { value: "" }, "Alle Themen"), THEMES.map((t) => h("option", { value: t.id, selected: ed.theme === t.id }, t.label)))),
-          h("label", {}, "Verein / Set", groupSel)),
+          h("label", {}, "Set / Saison", setSel)),
+        h("div", { class: "two" },
+          clubLabel,
+          h("label", {}, "Sortieren nach", h("select", { onchange: (e) => { ed.sort = e.target.value; renderList(); } },
+            ...PICK_SORTS.map(([v, t]) => h("option", { value: v }, t))))),
         h("input", { type: "search", class: "search", placeholder: "Suchen …", oninput: (e) => { ed.q = e.target.value; renderList(); } }),
+        h("label", { class: "check" }, h("input", { type: "checkbox", onchange: (e) => { ed.dupsOnly = e.target.checked; renderList(); } }), "Nur doppelte anzeigen (2× und mehr)"),
         h("div", { class: "pickbar" },
           h("button", { type: "button", class: "linkbtn", disabled: locked, onclick: () => { visible().forEach((c) => ed.sel.has(c.id) || ed.sel.set(c.id, c.sale_price_eur ?? c.value_eur ?? null)); suggestTitle(); renderList(); } }, "Alle angezeigten auswählen"),
+          h("button", { type: "button", class: "linkbtn", disabled: locked, title: "Von jeder mehrfach vorhandenen Karte bleibt ein Exemplar in der Sammlung", onclick: () => {
+            // je Karte das erste Exemplar behalten, die übrigen auswählen
+            const seen = new Set();
+            for (const c of visible()) {
+              const k = dupKey(c);
+              if ((counts.get(k) || 1) < 2) continue;
+              if (!seen.has(k)) { seen.add(k); ed.sel.delete(c.id); continue; }
+              if (!ed.sel.has(c.id)) ed.sel.set(c.id, c.sale_price_eur ?? c.value_eur ?? null);
+            }
+            suggestTitle(); renderList();
+          } }, "Nur Extras (je 1 behalten)"),
           h("button", { type: "button", class: "linkbtn", disabled: locked, onclick: () => { visible().forEach((c) => ed.sel.delete(c.id)); suggestTitle(); renderList(); } }, "Keine")),
         summary, listEl),
       h("fieldset", {}, h("legend", {}, "Titel"), title),

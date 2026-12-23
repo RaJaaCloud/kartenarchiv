@@ -201,3 +201,5 @@ label.pickrow input[type=checkbox] { width: auto; transform: scale(1.25); }
 .pickrow-val { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .pprice { width: 70px !important; padding: 6px !important; }
 .seg button:disabled { opacity: .6; }
+.pickbar { flex-wrap: wrap; gap: 0 16px; }
+label.pickrow .dup { flex: none; }
