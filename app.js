@@ -1,9 +1,10 @@
-import { store, DEMO } from "./store.js?v=202612230920";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612230920";
-import { createTrade } from "./tausch.js?v=202612230920";
+import { store, DEMO } from "./store.js?v=202612231042";
+import { openCamera } from "./camera.js?v=202612231042";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612231042";
+import { createTrade } from "./tausch.js?v=202612231042";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612230920";
+export const APP_VERSION = "202612231042";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -363,29 +364,40 @@ function viewQuestions() {
 // ------------------------------------------------------------------
 // Neue Karte
 // ------------------------------------------------------------------
-function photoField(label, key, files, required) {
+// camera = true: eigene Kameraansicht mit Mediathek-Symbol (für Vorder- und Rückseite)
+function photoField(label, key, files, required, camera = false) {
   const prev = h("img", { class: "preview", alt: "", hidden: true });
+  const take = (f) => {
+    if (!f) return;
+    files[key] = f;
+    prev.src = URL.createObjectURL(f);
+    prev.hidden = false;
+    btn.classList.add("done");
+    btn.querySelector(".lbl").textContent = `${label} ✓`;
+  };
   const input = h("input", { type: "file", accept: "image/*", hidden: true,
-    onchange: (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      files[key] = f;
-      prev.src = URL.createObjectURL(f);
-      prev.hidden = false;
-      btn.classList.add("done");
-      btn.querySelector(".lbl").textContent = `${label} ✓`;
-    } });
-  const btn = h("button", { type: "button", class: "photo-btn", onclick: () => input.click() },
+    onchange: (e) => take(e.target.files[0]) });
+  const pick = async () => {
+    if (!camera) return input.click();
+    const r = await openCamera(label);
+    if (r === "fallback") input.click(); else take(r);
+  };
+  const btn = h("button", { type: "button", class: "photo-btn", onclick: pick },
     h("span", { class: "lbl" }, label + (required ? " *" : "")), h("small", {}, "Foto aufnehmen oder auswählen"));
   return h("div", { class: "photo-field" }, btn, input, prev);
 }
 
 function viewNew(prefill = {}) {
   const files = {};
+  // Thema und Sprache der zuletzt gespeicherten Karte vorauswählen
+  const last = (() => { try { return JSON.parse(localStorage.getItem("letzte-karte") || "{}"); } catch { return {}; } })();
+  prefill = { theme: last.theme, language: last.language, ...prefill };
+  const dateInput = h("input", { name: "purchase_date", type: "date" });
   let origin = "keine_angabe";
   const kaufBox = h("div", { class: "kauf", hidden: true },
     h("label", {}, "Preis in €", h("input", { name: "purchase_price", inputmode: "decimal", placeholder: "z. B. 4,99" })),
-    h("label", {}, "Kaufdatum", h("input", { name: "purchase_date", type: "date", value: new Date().toISOString().slice(0, 10) })),
+    h("label", {}, "Kaufdatum (leer = keine Angabe)", dateInput,
+      h("button", { type: "button", class: "linkbtn", onclick: () => { dateInput.value = ""; } }, "Keine Angabe")),
     photoField("Foto vom Pack / Booster", "pack", files),
     photoField("Foto vom Kassenbon", "receipt", files));
 
@@ -418,6 +430,7 @@ function viewNew(prefill = {}) {
     submit.disabled = true; submit.textContent = "Wird gespeichert …";
     try {
       await store.createCard(fields, files);
+      localStorage.setItem("letzte-karte", JSON.stringify({ theme: fields.theme, language: fields.language }));
       await refresh();
       $view.replaceChildren(h("div", { class: "done-box" },
         h("div", { class: "big" }, "🎉"),
@@ -436,8 +449,8 @@ function viewNew(prefill = {}) {
       h("select", { name: "theme" },
         h("option", { value: "" }, "Weiß nicht / Claude erkennt es"),
         THEMES.map((t) => h("option", { value: t.id, selected: prefill.theme === t.id }, `${t.icon} ${t.label}`)))),
-    photoField("Vorderseite", "front", files, true),
-    photoField("Rückseite", "back", files, true),
+    photoField("Vorderseite", "front", files, true, true),
+    photoField("Rückseite", "back", files, true, true),
     h("fieldset", {}, h("legend", {}, "Woher kommt die Karte?"), originBtns, kaufBox),
     h("details", {},
       h("summary", {}, "Mehr Angaben (freiwillig)"),
