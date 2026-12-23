@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612231045";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612231045";
-import { createTrade } from "./tausch.js?v=202612231045";
+import { store, DEMO } from "./store.js?v=202612231101";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612231101";
+import { createTrade } from "./tausch.js?v=202612231101";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612231045";
+export const APP_VERSION = "202612231101";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -394,7 +394,7 @@ function viewNew(prefill = {}) {
     h("label", {}, "Preis in €", h("input", { name: "purchase_price", inputmode: "decimal", placeholder: "z. B. 4,99" })),
     h("label", {}, "Kaufdatum (leer = keine Angabe)", dateInput,
       h("button", { type: "button", class: "linkbtn", onclick: () => { dateInput.value = ""; } }, "Keine Angabe")),
-    photoField("Foto vom Pack / Booster", "pack", files),
+    photoField("Foto vom Pack / Booster / Display", "pack", files),
     photoField("Foto vom Kassenbon", "receipt", files));
 
   const originBtns = h("div", { class: "seg" }, ORIGINS.map((o) =>
@@ -572,7 +572,7 @@ async function viewCard(id) {
 
     h("fieldset", {}, h("legend", {}, "Fotos ersetzen oder ergänzen"),
       photoField("Vorderseite", "front", files), photoField("Rückseite", "back", files),
-      photoField("Pack / Booster", "pack", files), photoField("Kassenbon", "receipt", files)),
+      photoField("Pack / Booster / Display", "pack", files), photoField("Kassenbon", "receipt", files)),
 
     h("div", { class: "actions" },
       h("button", { type: "submit", class: "primary" }, "Speichern"),
@@ -584,7 +584,7 @@ async function viewCard(id) {
 
   $view.append(...[header,
     h("div", { class: "photos" }, photo("Vorderseite", "front"), photo("Rückseite", "back"),
-      c.pack_path ? photo("Pack", "pack") : null, c.receipt_path ? photo("Kassenbon", "receipt") : null),
+      c.pack_path ? photo("Pack / Display", "pack") : null, c.receipt_path ? photo("Kassenbon", "receipt") : null),
     summary, form].filter(Boolean));
 }
 
