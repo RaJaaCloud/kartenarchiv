@@ -1,8 +1,8 @@
-import { store, DEMO } from "./store.js?v=202612230003";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612230003";
+import { store, DEMO } from "./store.js?v=202612230004";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612230004";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612230003";
+export const APP_VERSION = "202612230004";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -633,7 +633,8 @@ function saleFields(c, form, fields) {
   if (status === "verkauft" && c.sale_status !== "verkauft") out.sold_at = new Date().toISOString();
   if (status !== "verkauft" && c.sale_status === "verkauft") out.sold_at = null;
   out.for_sale = forSale && status !== "verkauft";
-  if (!out.for_sale && c.listing_id && status !== "verkauft") out.listing_id = null; // Haken weg = raus aus dem Angebot
+  // Haken weg oder beendet = raus aus dem Angebot (die Datenbank verlangt das auch)
+  if (c.listing_id && ((!out.for_sale && status !== "verkauft") || !status || status === "beendet")) out.listing_id = null;
   const bo = form.querySelector("[name=best_offer]");
   if (bo) out.best_offer = bo.checked;
   out.sale_status = status;

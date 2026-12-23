@@ -47,6 +47,12 @@ alter table public.cards
   add column if not exists listing_id uuid references public.listings(id) on delete set null,
   add column if not exists best_offer boolean not null default false,
   add column if not exists best_offer_min_eur numeric(10, 2);
+-- Karte in einem Angebot ist immer aktiv im Verkauf. So blenden Tauschliste und
+-- andere Ansichten, die nach sale_status filtern, Angebotskarten automatisch aus.
+alter table public.cards drop constraint if exists cards_listing_active_check;
+alter table public.cards add constraint cards_listing_active_check
+  check (listing_id is null or (for_sale or sale_status = 'verkauft')
+         and sale_status in ('vorgemerkt', 'wird_eingestellt', 'online', 'verkauft', 'fehler'));
 create index if not exists cards_listing_idx on public.cards (listing_id) where listing_id is not null;
 
 -- Verkaufsfelder (jetzt inkl. Angebot und Preisvorschlag) nur für Admins
