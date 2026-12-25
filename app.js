@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612231101";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612231101";
-import { createTrade } from "./tausch.js?v=202612231101";
+import { store, DEMO } from "./store.js?v=202612251027";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612251027";
+import { createTrade } from "./tausch.js?v=202612251027";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612231101";
+export const APP_VERSION = "202612251027";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -134,7 +134,7 @@ function photoPath(c, side) {
 // ------------------------------------------------------------------
 // Zustand und Navigation
 // ------------------------------------------------------------------
-const state = { cards: [], listings: [], tab: "archiv", filter: "alle", search: "" };
+const state = { cards: [], listings: [], tab: "archiv", filter: "alle", series: "", search: "" };
 
 async function refresh() {
   [state.cards, state.listings] = await Promise.all([store.listCards(), store.listListings()]);
@@ -239,6 +239,7 @@ function viewArchive() {
     let cards = state.cards.filter((c) =>
       (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme) ||
         (state.filter === "verkauf" && c.sale_status)) &&
+      (!state.series || (seriesOf(c) ?? NO_SERIES) === state.series) &&
       (!words.length || (() => {
         // Reine Zahlen gelten nur als Kartennummer oder Jahr ("362" findet nur Nr. 362)
         const nums = new Set([norm(c.card_number).replace(/ /g, ""), String(c.year ?? "")].filter(Boolean));
@@ -292,6 +293,21 @@ function viewArchive() {
     }
   }
 
+  // Unterfilter: Serien des gewählten Themas, neueste zuerst. Gibt es nur eine, steht nur diese da.
+  const seriesSel = h("select", { class: "seriesfilter", "aria-label": "Serie auswählen",
+    onchange: (e) => { state.series = e.target.value; render(); } });
+  const renderSeries = () => {
+    const inTheme = themeOf(state.filter) ? state.cards.filter((c) => c.theme === state.filter) : [];
+    const years = new Map();
+    for (const c of inTheme) { const s = seriesOf(c); if (s) years.set(s, Math.max(years.get(s) ?? 0, c.year ?? 0)); }
+    const options = [...years].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "de")).map(([s]) => [s, s]);
+    if (options.length && inTheme.some((c) => !seriesOf(c))) options.push([NO_SERIES, "Serie noch unbekannt"]);
+    if (options.length > 1) options.unshift(["", "Alle Serien"]);
+    if (options.length < 2 || !options.some(([v]) => v === state.series)) state.series = "";
+    seriesSel.replaceChildren(...options.map(([v, label]) => h("option", { value: v, selected: v === state.series }, label)));
+    seriesSel.hidden = !options.length;
+  };
+
   const filters = [["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label]), ["verkauf", "🏷️ Verkauf"]];
   $view.append(
     h("div", { class: "stats" },
@@ -308,10 +324,14 @@ function viewArchive() {
     h("div", { class: "filters" }, filters.map(([id, label]) =>
       h("button", { class: state.filter === id ? "on" : "", onclick: (e) => {
         state.filter = id;
+        state.series = "";
+        renderSeries();
         e.target.parentElement.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.target));
         render();
       } }, label))),
+    seriesSel,
     listEl);
+  renderSeries();
   render();
 }
 
@@ -678,6 +698,20 @@ function setLabel(c) {
   const season = seasonOf(c);
   return season && !name.includes(season) && !(c.year && name.includes(String(c.year))) ? `${name} (${season})` : name;
 }
+// Kurzer Serienname für den Unterfilter im Archiv. Match Attax: "Champions League 2025/26",
+// "Bundesliga 2026/27" usw.; Zusätze wie "Extra" bleiben stehen. Sonst der Setname.
+function seriesOf(c) {
+  const name = String(c.set_name ?? "").trim();
+  if (!name || c.theme !== "matchattax") return name || null;
+  const inName = name.match(/\b(?:20)?(\d{2})\s*[/-]\s*(?:20)?(\d{2})\b/);
+  const season = inName ? `20${inName[1]}/${inName[2]}` : seasonOf(c);
+  const short = (inName ? name.replace(inName[0], " ") : name.replace(/\b20\d{2}\b/, " "))
+    .replace(/\b(?:Topps|Match Attax)\b/gi, " ")
+    .replace(/\bUEFA (?:Club Competitions|Champions League)\b/gi, "Champions League")
+    .replace(/\(\s*\)/g, " ").replace(/\s+/g, " ").trim();
+  return [short || "Match Attax", season].filter(Boolean).join(" ");
+}
+const NO_SERIES = "?"; // Auswahl "Serie noch unbekannt"
 const PICK_SORTS = [
   ["nummer", "Kartennummer"],
   ["name", "Name"],
