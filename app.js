@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272205";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272205";
-import { createTrade } from "./tausch.js?v=202612272205";
+import { store, DEMO } from "./store.js?v=202612272217";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272217";
+import { createTrade } from "./tausch.js?v=202612272217";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272205";
+export const APP_VERSION = "202612272217";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -33,7 +33,7 @@ const ORIGINS = [
   { id: "tausch", label: "Tausch" },
   { id: "kauf", label: "Kauf" },
 ];
-const LANGS = [["de", "Deutsch"], ["en", "Englisch"], ["ja", "Japanisch"], ["fr", "Französisch"], ["it", "Italienisch"], ["es", "Spanisch"], ["andere", "Andere"]];
+const LANGS = [["de", "Deutsch"], ["en", "Englisch"], ["ja", "Japanisch"], ["zh", "Chinesisch"], ["fr", "Französisch"], ["it", "Italienisch"], ["es", "Spanisch"], ["andere", "Andere"]];
 const CONDITIONS = ["Mint", "Near Mint", "Excellent", "Good", "Light Played", "Played", "Poor"];
 const STATUS_LABEL = { neu: "Wird ausgewertet", frage: "Rückfrage", bewertet: "Bewertet" };
 const SALE_STATUS = [
@@ -244,7 +244,7 @@ function viewArchive() {
         // Reine Zahlen gelten nur als Kartennummer oder Jahr ("362" findet nur Nr. 362)
         const nums = new Set([norm(c.card_number).replace(/ /g, ""), String(c.year ?? "")].filter(Boolean));
         const hay = " " + norm([c.name, c.set_name, c.set_code, c.variant, c.rarity,
-          themeOf(c.theme)?.label, c.theme, c.language, c.condition,
+          themeOf(c.theme)?.label, c.theme, c.language, LANGS.find(([v]) => v === c.language)?.[1], c.condition,
           String(c.notes ?? "").replace(/^Originalfoto .*$/gm, "")].join(" ")) + " ";
         return words.every((w) => /^[0-9]+$/.test(w) ? nums.has(w) || nums.has(w.replace(/^0+/, "")) : hay.includes(w));
       })()));

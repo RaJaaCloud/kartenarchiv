@@ -46,7 +46,7 @@ create table if not exists public.cards (
   year integer,
   rarity text,
   variant text,              -- z. B. Holo, Reverse Holo, Full Art, Parallel, Limited Edition
-  language text default 'de' check (language in ('de', 'en', 'ja', 'fr', 'it', 'es', 'andere')),
+  language text default 'de' check (language in ('de', 'en', 'ja', 'zh', 'fr', 'it', 'es', 'andere')),
   condition text,            -- Mint, Near Mint, Excellent, Good, Played, Poor
   identification_confidence integer check (identification_confidence between 0 and 100),
 
