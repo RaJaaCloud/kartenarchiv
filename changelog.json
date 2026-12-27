@@ -1,5 +1,17 @@
 [
   {
+    "datum": "2026-12-28",
+    "punkte": [
+      "Unter „Doppelt“ stehen oben jetzt wie im Archiv die Zahl der Karten und ihr Wert, dazu eine Suche."
+    ],
+    "bilder": [
+      {
+        "datei": "doppelt.jpg",
+        "text": "Doppelte mit Anzahl, Wert und Suche"
+      }
+    ]
+  },
+  {
     "datum": "2026-12-27",
     "punkte": [
       "Archiv: Nach Auswahl eines Themas kannst Du darunter eine Serie auswählen, zum Beispiel „Champions League 2025/26“.",

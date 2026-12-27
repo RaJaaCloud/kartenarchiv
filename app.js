@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272252";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272252";
-import { createTrade } from "./tausch.js?v=202612272252";
+import { store, DEMO } from "./store.js?v=202612272304";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272304";
+import { createTrade } from "./tausch.js?v=202612272304";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272252";
+export const APP_VERSION = "202612272304";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -294,6 +294,17 @@ function cardRow(c, { counts, rank } = {}) {
 // ------------------------------------------------------------------
 // Archiv
 // ------------------------------------------------------------------
+// Suche: Jedes Wort muss irgendwo vorkommen; Groß/klein und Akzente egal (Gimenez = Giménez).
+// Reine Zahlen gelten nur als Kartennummer oder Jahr ("362" findet nur Nr. 362).
+function matchesSearch(c, words) {
+  if (!words.length) return true;
+  const nums = new Set([norm(c.card_number).replace(/ /g, ""), String(c.year ?? "")].filter(Boolean));
+  const hay = " " + norm([c.name, c.set_name, c.set_code, c.variant, c.rarity,
+    themeOf(c.theme)?.label, c.theme, c.language, LANGS.find(([v]) => v === c.language)?.[1], c.condition,
+    String(c.notes ?? "").replace(/^Originalfoto .*$/gm, "")].join(" ")) + " ";
+  return words.every((w) => /^[0-9]+$/.test(w) ? nums.has(w) || nums.has(w.replace(/^0+/, "")) : hay.includes(w));
+}
+
 function viewArchive() {
   const counts = dupCounts(state.cards);
   const total = state.cards.filter(owned).reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
@@ -306,14 +317,7 @@ function viewArchive() {
       (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme) ||
         (state.filter === "verkauf" && c.sale_status)) &&
       (!state.series || (seriesOf(c) ?? NO_SERIES) === state.series) &&
-      (!words.length || (() => {
-        // Reine Zahlen gelten nur als Kartennummer oder Jahr ("362" findet nur Nr. 362)
-        const nums = new Set([norm(c.card_number).replace(/ /g, ""), String(c.year ?? "")].filter(Boolean));
-        const hay = " " + norm([c.name, c.set_name, c.set_code, c.variant, c.rarity,
-          themeOf(c.theme)?.label, c.theme, c.language, LANGS.find(([v]) => v === c.language)?.[1], c.condition,
-          String(c.notes ?? "").replace(/^Originalfoto .*$/gm, "")].join(" ")) + " ";
-        return words.every((w) => /^[0-9]+$/.test(w) ? nums.has(w) || nums.has(w.replace(/^0+/, "")) : hay.includes(w));
-      })()));
+      matchesSearch(c, words));
     cards = sortCards(cards);
     const groups = [...THEMES, { id: null, label: "Noch nicht zugeordnet", icon: "⏳" }];
     listEl.replaceChildren(...groups.map((g) => {
@@ -429,12 +433,31 @@ function viewDuplicates(part = "doppelte") {
   const dups = [...groups.values()].filter((g) => g.length > 1)
     .sort((a, b) => b.length - a.length || (b[0].value_eur ?? 0) - (a[0].value_eur ?? 0));
   const counts = dupCounts(state.cards);
+  // Kopfzeile wie im Archiv: alle Exemplare der doppelten Karten, ihr Wert und die überzähligen
+  const all = dups.flat();
+  const total = all.reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
+  const extra = all.length - dups.length;
+  const listEl = h("div");
+  const render = () => {
+    const words = norm(state.dupSearch || "").split(" ").filter(Boolean);
+    const shown = dups.filter((g) => matchesSearch(g[0], words));
+    listEl.replaceChildren(...(shown.length ? shown.map((g) => cardRow(sortCards(g)[0], { counts }))
+      : [h("p", { class: "empty" }, dups.length ? "Nichts gefunden." : "Noch keine doppelten Karten erkannt.")]));
+  };
   root.append(h("h2", { class: "page" }, "🔁 Doppelte Karten"),
+    h("div", { class: "stats" },
+      h("div", {}, h("b", {}, all.length), h("span", {}, "Karten")),
+      h("div", {}, h("b", {}, euro(total)), h("span", {}, "Gesamtwert")),
+      h("div", {}, h("b", {}, extra), h("span", {}, "übrig zum Tauschen"))),
+    h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Verein, Nummer …", value: state.dupSearch || "",
+      enterkeyhint: "search", autocomplete: "off", autocorrect: "off", spellcheck: "false",
+      oninput: (e) => { state.dupSearch = e.target.value; render(); },
+      onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } }),
     h("p", { class: "hint" }, "Diese Karten habt ihr mehrfach. Sie eignen sich am besten zum Tauschen oder Verkaufen."),
     ...(store.user?.role === "admin" && state.listings && dups.length
       ? [h("button", { class: "secondary wide", onclick: () => go("angebote", "neu-doppelte") }, "🏷️ Angebote zusammenstellen")] : []),
-    h("div", {}, dups.length ? dups.map((g) => cardRow(sortCards(g)[0], { counts }))
-      : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt.")));
+    listEl);
+  render();
 }
 
 
