@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272304";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272304";
-import { createTrade } from "./tausch.js?v=202612272304";
+import { store, DEMO } from "./store.js?v=202612272306";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272306";
+import { createTrade, conditionRank } from "./tausch.js?v=202612272306";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272304";
+export const APP_VERSION = "202612272306";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -267,7 +267,7 @@ document.querySelectorAll("#tabs button").forEach((b) =>
 // ------------------------------------------------------------------
 // Kartenzeile (in allen Listen)
 // ------------------------------------------------------------------
-function cardRow(c, { counts, rank } = {}) {
+function cardRow(c, { counts, rank, extra } = {}) {
   const img = h("img", { class: "thumb", alt: "", loading: "lazy" });
   setImg(img, photoPath(c, "front"), true);
   const count = counts?.get(dupKey(c)) || 1;
@@ -288,7 +288,8 @@ function cardRow(c, { counts, rank } = {}) {
         c.listing_id ? h("span", { class: "chip" }, LISTING_KIND[listingOf(c)?.kind] || "Angebot") : null)),
     h("div", { class: "row-right" },
       h("div", { class: "value" }, c.value_eur != null ? euro(c.value_eur) : ""),
-      count > 1 ? h("div", { class: `dup dup-${Math.min(count, 3)}` }, `${count}×`) : null));
+      extra ? h("div", { class: `dup dup-${Math.min(extra + 1, 3)}` }, `${extra}× übrig`)
+        : count > 1 ? h("div", { class: `dup dup-${Math.min(count, 3)}` }, `${count}×`) : null));
 }
 
 // ------------------------------------------------------------------
@@ -304,6 +305,20 @@ function matchesSearch(c, words) {
     String(c.notes ?? "").replace(/^Originalfoto .*$/gm, "")].join(" ")) + " ";
   return words.every((w) => /^[0-9]+$/.test(w) ? nums.has(w) || nums.has(w.replace(/^0+/, "")) : hay.includes(w));
 }
+
+// Überzählige Exemplare: Von jeder mehrfach vorhandenen Karte bleibt das beste in der Sammlung
+// (bester Zustand, bei Gleichstand das älteste). Gleiche Regel wie tradeOffers() in tausch.js.
+const bestFirst = (a, b) => conditionRank(a) - conditionRank(b) ||
+  String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id));
+function extraGroups(cards) {
+  const groups = new Map();
+  for (const c of cards.filter(owned)) { const k = dupKey(c); if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); } }
+  return [...groups.values()].filter((g) => g.length > 1).map((g) => {
+    const sorted = [...g].sort(bestFirst);
+    return { keep: sorted[0], extras: sorted.slice(1) };
+  });
+}
+const extraIds = (cards) => new Set(extraGroups(cards).flatMap((g) => g.extras.map((c) => c.id)));
 
 function viewArchive() {
   const counts = dupCounts(state.cards);
@@ -428,33 +443,28 @@ function viewDuplicates(part = "doppelte") {
   if (part === "liste") return trade.viewList(root);
   if (part === "hilfe") return trade.viewHelper(root);
 
-  const groups = new Map();
-  for (const c of state.cards.filter(owned)) { const k = dupKey(c); if (k) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); } }
-  const dups = [...groups.values()].filter((g) => g.length > 1)
-    .sort((a, b) => b.length - a.length || (b[0].value_eur ?? 0) - (a[0].value_eur ?? 0));
-  const counts = dupCounts(state.cards);
-  // Kopfzeile wie im Archiv: alle Exemplare der doppelten Karten, ihr Wert und die überzähligen
-  const all = dups.flat();
+  // Nur die überzähligen Exemplare; das beste jeder Karte bleibt in der Sammlung
+  const groups = extraGroups(state.cards)
+    .sort((x, y) => y.extras.length - x.extras.length || (y.keep.value_eur ?? 0) - (x.keep.value_eur ?? 0));
+  const all = groups.flatMap((g) => g.extras);
   const total = all.reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
-  const extra = all.length - dups.length;
   const listEl = h("div");
   const render = () => {
     const words = norm(state.dupSearch || "").split(" ").filter(Boolean);
-    const shown = dups.filter((g) => matchesSearch(g[0], words));
-    listEl.replaceChildren(...(shown.length ? shown.map((g) => cardRow(sortCards(g)[0], { counts }))
-      : [h("p", { class: "empty" }, dups.length ? "Nichts gefunden." : "Noch keine doppelten Karten erkannt.")]));
+    const shown = groups.filter((g) => matchesSearch(g.keep, words));
+    listEl.replaceChildren(...(shown.length ? shown.map((g) => cardRow(g.extras[0], { extra: g.extras.length }))
+      : [h("p", { class: "empty" }, groups.length ? "Nichts gefunden." : "Noch keine doppelten Karten erkannt.")]));
   };
   root.append(h("h2", { class: "page" }, "🔁 Doppelte Karten"),
-    h("div", { class: "stats" },
-      h("div", {}, h("b", {}, all.length), h("span", {}, "Karten")),
-      h("div", {}, h("b", {}, euro(total)), h("span", {}, "Gesamtwert")),
-      h("div", {}, h("b", {}, extra), h("span", {}, "übrig zum Tauschen"))),
+    h("div", { class: "stats two" },
+      h("div", {}, h("b", {}, all.length), h("span", {}, "Karten übrig")),
+      h("div", {}, h("b", {}, euro(total)), h("span", {}, "Gesamtwert"))),
     h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Verein, Nummer …", value: state.dupSearch || "",
       enterkeyhint: "search", autocomplete: "off", autocorrect: "off", spellcheck: "false",
       oninput: (e) => { state.dupSearch = e.target.value; render(); },
       onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } }),
-    h("p", { class: "hint" }, "Diese Karten habt ihr mehrfach. Sie eignen sich am besten zum Tauschen oder Verkaufen."),
-    ...(store.user?.role === "admin" && state.listings && dups.length
+    h("p", { class: "hint" }, "Hier stehen nur die Exemplare, die übrig sind. Das beste jeder Karte bleibt in Eurer Sammlung und wird nicht mitgezählt."),
+    ...(store.user?.role === "admin" && state.listings && groups.length
       ? [h("button", { class: "secondary wide", onclick: () => go("angebote", "neu-doppelte") }, "🏷️ Angebote zusammenstellen")] : []),
     listEl);
   render();
@@ -902,6 +912,7 @@ function listingEditor(l, opts = {}) {
     set: l?.group_label || "",
     sort: "nummer",
     dupsOnly: !!opts.dupsOnly,
+    extrasOnly: !!opts.dupsOnly, // von „Doppelt“ aus: nur überzählige Exemplare
     q: "",
     sel: new Map(state.cards.filter((c) => l && c.listing_id === l.id).map((c) => [c.id, c.sale_price_eur ?? c.value_eur ?? null])),
     titleTouched: !!l,
@@ -909,10 +920,11 @@ function listingEditor(l, opts = {}) {
   const candidates = () => state.cards.filter((c) => owned(c) && c.status !== "frage" &&
     (c.listing_id ? c.listing_id === l?.id : !LOCKED_SALE.includes(c.sale_status)));
   const counts = dupCounts(state.cards); // 2×, 3×, 4× … (verkaufte zählen nicht)
+  const extras = extraIds(state.cards);
   const visible = () => {
     const words = norm(ed.q).split(" ").filter(Boolean);
     return sortPick(candidates().filter((c) => (!ed.theme || c.theme === ed.theme) && (!ed.set || setLabel(c) === ed.set) &&
-      (!ed.group || clubOf(c) === ed.group) && (!ed.dupsOnly || (counts.get(dupKey(c)) || 1) > 1) &&
+      (!ed.group || clubOf(c) === ed.group) && (ed.extrasOnly ? extras.has(c.id) : !ed.dupsOnly || (counts.get(dupKey(c)) || 1) > 1) &&
       (!words.length || words.every((w) => norm([c.name, c.set_name, c.card_number, c.variant].join(" ")).includes(w)))), ed.sort);
   };
 
@@ -1054,16 +1066,16 @@ function listingEditor(l, opts = {}) {
           h("label", {}, "Sortieren nach", h("select", { onchange: (e) => { ed.sort = e.target.value; renderList(); } },
             ...PICK_SORTS.map(([v, t]) => h("option", { value: v }, t))))),
         h("input", { type: "search", class: "search", placeholder: "Suchen …", oninput: (e) => { ed.q = e.target.value; renderList(); } }),
-        h("label", { class: "check" }, h("input", { type: "checkbox", checked: ed.dupsOnly, onchange: (e) => { ed.dupsOnly = e.target.checked; renderList(); } }), "Nur doppelte anzeigen (2× und mehr)"),
+        opts.dupsOnly
+          ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: ed.extrasOnly, onchange: (e) => { ed.extrasOnly = e.target.checked; renderList(); } }), "Nur überzählige anzeigen (das beste Exemplar bleibt)")
+          : h("label", { class: "check" }, h("input", { type: "checkbox", checked: ed.dupsOnly, onchange: (e) => { ed.dupsOnly = e.target.checked; renderList(); } }), "Nur doppelte anzeigen (2× und mehr)"),
         h("div", { class: "pickbar" },
           h("button", { type: "button", class: "linkbtn", disabled: locked, onclick: () => { visible().forEach((c) => ed.sel.has(c.id) || ed.sel.set(c.id, c.sale_price_eur ?? c.value_eur ?? null)); suggestTitle(); renderList(); } }, "Alle angezeigten auswählen"),
           h("button", { type: "button", class: "linkbtn", disabled: locked, title: "Von jeder mehrfach vorhandenen Karte bleibt ein Exemplar in der Sammlung", onclick: () => {
-            // je Karte das erste Exemplar behalten, die übrigen auswählen
-            const seen = new Set();
+            // je Karte das beste Exemplar behalten (gleiche Regel wie unter „Doppelt“), die übrigen auswählen
             for (const c of visible()) {
-              const k = dupKey(c);
-              if ((counts.get(k) || 1) < 2) continue;
-              if (!seen.has(k)) { seen.add(k); ed.sel.delete(c.id); continue; }
+              if ((counts.get(dupKey(c)) || 1) < 2) continue;
+              if (!extras.has(c.id)) { ed.sel.delete(c.id); continue; }
               if (!ed.sel.has(c.id)) ed.sel.set(c.id, c.sale_price_eur ?? c.value_eur ?? null);
             }
             suggestTitle(); renderList();

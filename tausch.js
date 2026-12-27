@@ -4,7 +4,7 @@
 const CONDITION_ORDER = ["mint", "near mint", "excellent", "good", "light played", "played", "poor"];
 // "Near Mint (geschätzt)" -> "Near Mint"
 export const plainCondition = (s) => String(s ?? "").split("(")[0].trim();
-const conditionRank = (c) => {
+export const conditionRank = (c) => {
   const i = CONDITION_ORDER.indexOf(plainCondition(c.condition).toLowerCase());
   return i < 0 ? 99 : i;
 };

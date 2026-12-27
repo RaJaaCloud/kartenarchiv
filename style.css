@@ -256,3 +256,4 @@ label.pickrow .dup { flex: none; }
 .offer-all { display: flex; background: var(--card); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 8px; cursor: pointer; }
 .offer-all span { display: flex; flex-direction: column; font-weight: 600; }
 .offer-all small { font-weight: 400; color: var(--muted); }
+.stats.two { grid-template-columns: repeat(2, 1fr); }
