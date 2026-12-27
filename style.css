@@ -253,3 +253,6 @@ label.pickrow .dup { flex: none; }
 .todo-answer { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .todo-answer textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; background: var(--bg); color: inherit; }
 .primary.small { padding: 8px 14px; font-size: 14px; width: auto; align-self: flex-start; }
+.offer-all { display: flex; background: var(--card); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 8px; cursor: pointer; }
+.offer-all span { display: flex; flex-direction: column; font-weight: 600; }
+.offer-all small { font-weight: 400; color: var(--muted); }
