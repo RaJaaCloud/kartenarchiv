@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272153";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272153";
-import { createTrade } from "./tausch.js?v=202612272153";
+import { store, DEMO } from "./store.js?v=202612272159";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272159";
+import { createTrade } from "./tausch.js?v=202612272159";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272153";
+export const APP_VERSION = "202612272159";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -149,7 +149,7 @@ function go(tab, arg) {
   state.arg = arg;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard, angebote: viewListings };
+  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard, changelog: viewChangelog, angebote: viewListings };
   $view.replaceChildren();
   views[tab](arg);
 }
@@ -1000,7 +1000,7 @@ function fact(label, value, note) {
 // ------------------------------------------------------------------
 function viewLogin() {
   document.getElementById("tabs").hidden = true;
-  document.getElementById("btn-logout").hidden = true;
+  document.getElementById("usermenu").hidden = true;
   const err = h("p", { class: "error" });
   const form = h("form", { class: "form login", onsubmit: async (e) => {
     e.preventDefault();
@@ -1019,16 +1019,44 @@ function viewLogin() {
 
 async function start() {
   document.getElementById("tabs").hidden = false;
-  const lo = document.getElementById("btn-logout");
-  lo.hidden = false;
-  lo.textContent = `${store.user.name} · Abmelden`;
+  document.getElementById("usermenu").hidden = false;
+  document.getElementById("btn-user").textContent = `${store.user.name} ▾`;
   await refresh();
   go("archiv");
   // Fotos der geteilten Tauschliste nachziehen (z. B. für neue Doppelte)
   trade.syncPhotos().catch((err) => console.error("Tauschfotos", err));
 }
 
-document.getElementById("btn-logout").addEventListener("click", async () => { await store.logout(); viewLogin(); });
+// Menü unter dem Namen: Change-Log und Abmelden
+(() => {
+  const btn = document.getElementById("btn-user");
+  const list = document.getElementById("usermenu-list");
+  const close = () => { list.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    list.hidden = !list.hidden;
+    btn.setAttribute("aria-expanded", String(!list.hidden));
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest("#usermenu")) close(); });
+  document.getElementById("btn-changelog").addEventListener("click", () => { close(); go("changelog"); });
+  document.getElementById("btn-logout").addEventListener("click", async () => { close(); await store.logout(); viewLogin(); });
+})();
+
+// ------------------------------------------------------------------
+// Change-Log (Einträge stehen in changelog.json, neueste zuerst)
+// ------------------------------------------------------------------
+async function viewChangelog() {
+  $view.append(h("h2", { class: "page" }, "Change-Log"), h("p", { class: "hint" }, "Was sich in der App zuletzt geändert hat."));
+  try {
+    const list = await (await fetch(`changelog.json?t=${Date.now()}`, { cache: "no-store" })).json();
+    $view.append(h("div", { class: "changelog" }, list.map((e) =>
+      h("section", { class: "cl-day" },
+        h("h3", {}, new Date(e.datum + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })),
+        h("ul", {}, e.punkte.map((p) => h("li", {}, p)))))));
+  } catch {
+    $view.append(h("p", { class: "empty" }, "Change-Log konnte nicht geladen werden."));
+  }
+}
 
 (async () => {
   document.getElementById("demo-banner").hidden = !DEMO;

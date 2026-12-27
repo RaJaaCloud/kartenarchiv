@@ -10,13 +10,19 @@
   <link rel="icon" href="favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-180.png">
   <title>Kartenarchiv</title>
-  <link rel="stylesheet" href="style.css?v=202612272153">
+  <link rel="stylesheet" href="style.css?v=202612272159">
 </head>
 <body>
   <div id="demo-banner" class="banner" hidden>Demo-Modus: Daten werden nur auf diesem Gerät gespeichert.</div>
   <header class="topbar">
     <h1>Kartenarchiv</h1>
-    <button id="btn-logout" class="link" hidden>Abmelden</button>
+    <div id="usermenu" class="usermenu" hidden>
+      <button id="btn-user" class="link" aria-haspopup="true" aria-expanded="false"></button>
+      <div id="usermenu-list" class="usermenu-list" hidden>
+        <button id="btn-changelog">Change-Log</button>
+        <button id="btn-logout">Abmelden</button>
+      </div>
+    </div>
   </header>
   <main id="view"></main>
   <nav id="tabs" class="tabs" hidden>
@@ -27,6 +33,6 @@
     <button data-tab="fragen"><span>❓</span>Fragen<b id="badge-fragen" hidden></b></button>
   </nav>
   <div id="lightbox" hidden><span class="cardframe big"><img alt=""></span></div>
-  <script type="module" src="app.js?v=202612272153"></script>
+  <script type="module" src="app.js?v=202612272159"></script>
 </body>
 </html>

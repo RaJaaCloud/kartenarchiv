@@ -28,3 +28,9 @@ Läuft im Handy-Browser und lässt sich zum Startbildschirm hinzufügen.
 5. GitHub Pages für den Branch `main` aktivieren.
 
 Ohne Eintrag in `config.js` läuft die App im Demo-Modus (Daten nur im Browser).
+
+## Change-Log
+
+Jede sichtbare Änderung an der App bekommt einen Eintrag in `changelog.json`
+(neuestes Datum oben, kurze Sätze in einfachem Deutsch). Die App zeigt ihn
+im Menü unter dem Namen → „Change-Log“. Danach `tools/version.sh` ausführen.
