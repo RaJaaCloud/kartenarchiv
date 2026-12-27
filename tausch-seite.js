@@ -3,7 +3,7 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=202612272232";
 
 const THEMES = [["pokemon", "⚡ Pokémon"], ["onepiece", "🏴‍☠️ One Piece"], ["matchattax", "⚽ Match Attax"]];
-const LANGS = { de: "Deutsch", en: "Englisch", ja: "Japanisch", fr: "Französisch", it: "Italienisch", es: "Spanisch", andere: "Andere Sprache" };
+const LANGS = { de: "Deutsch", en: "Englisch", ja: "Japanisch", zh: "Chinesisch", fr: "Französisch", it: "Italienisch", es: "Spanisch", andere: "Andere Sprache" };
 const view = document.getElementById("view");
 const box = document.getElementById("lightbox");
 box.addEventListener("click", () => { box.hidden = true; });
