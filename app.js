@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272140";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272140";
-import { createTrade } from "./tausch.js?v=202612272140";
+import { store, DEMO } from "./store.js?v=202612272146";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272146";
+import { createTrade } from "./tausch.js?v=202612272146";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272140";
+export const APP_VERSION = "202612272146";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -447,7 +447,7 @@ function viewNew(prefill = {}) {
     if (!files.front || !files.back) { toast("Bitte Vorder- und Rückseite scannen."); return; }
     const fd = new FormData(form);
     const fields = {
-      theme: fd.get("theme") || null,
+      theme: null, // erkennt die Auswertung
       language: fd.get("language") || "de",
       name: fd.get("name")?.trim() || null,
       card_number: fd.get("card_number")?.trim() || null,
@@ -479,10 +479,6 @@ function viewNew(prefill = {}) {
     }
   } },
     h("h2", { class: "page" }, "＋ Neue Karte"),
-    h("label", {}, "Thema",
-      h("select", { name: "theme" },
-        h("option", { value: "" }, "Weiß nicht / Claude erkennt es"),
-        THEMES.map((t) => h("option", { value: t.id, selected: prefill.theme === t.id }, `${t.icon} ${t.label}`)))),
     scan.el,
     h("fieldset", {}, h("legend", {}, "Woher kommt die Karte?"), originBtns, kaufBox),
     h("details", {},

@@ -27,7 +27,7 @@ Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschni
 
 ## Ablauf pro Karte
 1. Fotos laden (Vorder- und Rückseite, ggf. Pack und Kassenbon) aus dem Bucket `karten`.
-2. **Bestimmen:** Thema (pokemon / onepiece / matchattax), Name, Set, Set-Kürzel, Kartennummer wie
+2. **Bestimmen:** Thema (wird beim Anlegen nicht mehr abgefragt, also immer selbst setzen; bei Zweifel Rückfrage) (pokemon / onepiece / matchattax), Name, Set, Set-Kürzel, Kartennummer wie
    aufgedruckt, Jahr, Seltenheit, Variante (Holo, Reverse Holo, Full Art, Alt Art, Parallel,
    Limited Edition, Crystal, Gold …), Sprache, Zustand (aus den Fotos geschätzt).
    - Felder, die ein Mensch schon eingetragen hat, gelten als richtig und werden nicht überschrieben,
