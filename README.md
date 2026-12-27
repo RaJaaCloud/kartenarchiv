@@ -9,7 +9,7 @@ Läuft im Handy-Browser und lässt sich zum Startbildschirm hinzufügen.
 
 ## Funktionen
 - Karte anlegen mit Foto Vorder- und Rückseite (Pflicht), Herkunft (Keine Angabe / Tausch / Kauf, Voreinstellung Keine Angabe), bei Kauf Preis, Datum, Foto vom Pack und vom Kassenbon.
-- Archiv sortiert nach Thema, Jahr, Kartennummer; Suche und Filter.
+- Archiv sortiert nach Thema, Jahr, Kartennummer; Suche und Filter. Nach Auswahl eines Themas erscheint ein Drop-down mit den Serien dieses Themas (z. B. „Champions League 2025/26“), abgeleitet aus Setname und Jahr.
 - Doppelte und dreifache Karten werden markiert (2× orange, 3×+ rot) und eigens gelistet.
 - Rangliste der wertvollsten Karten.
 - Rückfragen von Claude, wenn eine Karte nicht sicher erkannt wurde.

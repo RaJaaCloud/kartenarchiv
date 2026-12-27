@@ -2,6 +2,7 @@
   {
     "datum": "2026-12-27",
     "punkte": [
+      "Archiv: Nach Auswahl eines Themas kannst Du darunter eine Serie auswählen, zum Beispiel „Champions League 2025/26“.",
       "Tauschliste: Mit einem Haken wählst Du alle doppelten Karten auf einmal zum Tausch aus oder wieder ab. Einzelne Karten nimmst Du weiter mit „Behalten“ heraus.",
       "Im Menü „Doppelt“ gibt es jetzt den Knopf „Angebote zusammenstellen“. Er öffnet ein neues Verkaufsangebot, in dem schon nur Eure doppelten Karten angezeigt werden.",
       "Der Menüpunkt „Fragen“ unten ist weg. Rückfragen stehen jetzt unter „To Do“ und lassen sich dort direkt beantworten.",
@@ -14,6 +15,10 @@
       "Karte scannen mit einem Knopf: Die Kamera startet sofort, erst Vorderseite, dann gleich die Rückseite."
     ],
     "bilder": [
+      {
+        "datei": "serienfilter.jpg",
+        "text": "Serie auswählen"
+      },
       {
         "datei": "tausch-alle.jpg",
         "text": "Alle Doppelten mit einem Haken anbieten"
