@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272251";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272251";
-import { createTrade } from "./tausch.js?v=202612272251";
+import { store, DEMO } from "./store.js?v=202612272252";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272252";
+import { createTrade } from "./tausch.js?v=202612272252";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272251";
+export const APP_VERSION = "202612272252";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -431,6 +431,8 @@ function viewDuplicates(part = "doppelte") {
   const counts = dupCounts(state.cards);
   root.append(h("h2", { class: "page" }, "🔁 Doppelte Karten"),
     h("p", { class: "hint" }, "Diese Karten habt ihr mehrfach. Sie eignen sich am besten zum Tauschen oder Verkaufen."),
+    ...(store.user?.role === "admin" && state.listings && dups.length
+      ? [h("button", { class: "secondary wide", onclick: () => go("angebote", "neu-doppelte") }, "🏷️ Angebote zusammenstellen")] : []),
     h("div", {}, dups.length ? dups.map((g) => cardRow(sortCards(g)[0], { counts }))
       : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt.")));
 }
@@ -846,6 +848,7 @@ function viewListings(arg) {
       h("p", { class: "hint" }, "Noch nicht eingerichtet: Datenbank-Update supabase/003_angebote.sql fehlt."));
     return;
   }
+  if (arg === "neu-doppelte") { listingEditor(null, { dupsOnly: true }); return; } // aus dem Menü Doppelte
   if (arg) { listingEditor(arg === "neu" ? null : state.listings.find((l) => l.id === arg)); return; }
   const cardsOf = (l) => state.cards.filter((c) => c.listing_id === l.id);
   $view.append(
@@ -866,7 +869,7 @@ function viewListings(arg) {
     }) : [h("p", { class: "empty" }, "Noch keine Angebote zusammengestellt.")]));
 }
 
-function listingEditor(l) {
+function listingEditor(l, opts = {}) {
   const locked = l && ["wird_eingestellt", "online"].includes(l.status);
   const ed = {
     kind: l?.kind || "aussuch",
@@ -875,7 +878,7 @@ function listingEditor(l) {
     group: l?.group_label || "",
     set: l?.group_label || "",
     sort: "nummer",
-    dupsOnly: false,
+    dupsOnly: !!opts.dupsOnly,
     q: "",
     sel: new Map(state.cards.filter((c) => l && c.listing_id === l.id).map((c) => [c.id, c.sale_price_eur ?? c.value_eur ?? null])),
     titleTouched: !!l,
@@ -1009,7 +1012,9 @@ function listingEditor(l) {
   }
 
   $view.append(
-    h("button", { class: "link back", onclick: () => go("angebote") }, "← Alle Angebote"),
+    opts.dupsOnly
+      ? h("button", { class: "link back", onclick: () => go("doppelt") }, "← Doppelte")
+      : h("button", { class: "link back", onclick: () => go("angebote") }, "← Alle Angebote"),
     h("h2", { class: "page" }, l ? "Angebot bearbeiten" : "Neues Angebot"),
     h("div", {},
       locked ? h("p", { class: "hint" }, "Das Angebot läuft gerade auf eBay und kann hier nicht geändert werden.") : null,
@@ -1026,7 +1031,7 @@ function listingEditor(l) {
           h("label", {}, "Sortieren nach", h("select", { onchange: (e) => { ed.sort = e.target.value; renderList(); } },
             ...PICK_SORTS.map(([v, t]) => h("option", { value: v }, t))))),
         h("input", { type: "search", class: "search", placeholder: "Suchen …", oninput: (e) => { ed.q = e.target.value; renderList(); } }),
-        h("label", { class: "check" }, h("input", { type: "checkbox", onchange: (e) => { ed.dupsOnly = e.target.checked; renderList(); } }), "Nur doppelte anzeigen (2× und mehr)"),
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: ed.dupsOnly, onchange: (e) => { ed.dupsOnly = e.target.checked; renderList(); } }), "Nur doppelte anzeigen (2× und mehr)"),
         h("div", { class: "pickbar" },
           h("button", { type: "button", class: "linkbtn", disabled: locked, onclick: () => { visible().forEach((c) => ed.sel.has(c.id) || ed.sel.set(c.id, c.sale_price_eur ?? c.value_eur ?? null)); suggestTitle(); renderList(); } }, "Alle angezeigten auswählen"),
           h("button", { type: "button", class: "linkbtn", disabled: locked, title: "Von jeder mehrfach vorhandenen Karte bleibt ein Exemplar in der Sammlung", onclick: () => {
