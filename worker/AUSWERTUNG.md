@@ -30,6 +30,9 @@ Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschni
 2. **Bestimmen:** Thema (wird beim Anlegen nicht mehr abgefragt, also immer selbst setzen; bei Zweifel Rückfrage) (pokemon / onepiece / matchattax), Name, Set, Set-Kürzel, Kartennummer wie
    aufgedruckt, Jahr, Seltenheit, Variante (Holo, Reverse Holo, Full Art, Alt Art, Parallel,
    Limited Edition, Crystal, Gold …), Sprache, Zustand (aus den Fotos geschätzt).
+   - Sprache: de, en, ja, zh (Chinesisch), fr, it, es oder andere. Chinesische Karten immer `zh`.
+   - Jahr: Ist das Jahr einer Ausgabe (z. B. chinesisch) nicht offiziell bekannt, das Jahr der
+     japanischen Erstausgabe eintragen und in `notes` vermerken „Jahr = Jahr der japanischen Ausgabe“.
    - Felder, die ein Mensch schon eingetragen hat, gelten als richtig und werden nicht überschrieben,
      es sei denn, sie widersprechen dem Foto eindeutig. Dann Rückfrage statt Überschreiben.
    - Antworten auf Rückfragen stehen in `notes` („Antwort auf Rückfrage: …“).
