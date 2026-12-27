@@ -39,6 +39,9 @@ Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschni
    - **Nicht raten.** Ist Name oder Nummer nicht sicher (Erkennungssicherheit < 80 %):
      `status = 'frage'` und in `question` kindgerecht und konkret fragen, z. B.
      „Ich kann die Nummer unten rechts nicht lesen. Kannst Du sie abtippen?“
+   - **To Do:** Kleinigkeiten, die Ralf oder Yano selbst klären können (z. B. „Zustand der Ecken
+     prüfen“), als kurzen Satz in `todo_hinweis` schreiben, keine Rückfrage. Die App zeigt außerdem
+     von selbst: fehlenden Zustand, Erkennung unter 90 % und fehlenden Kaufpreis ab 10 € Wert.
 3. **Wert schätzen (EUR):** Pokémon und One Piece: Cardmarket-Trendpreis bzw. aktuelle Angebote
    für Sprache, Variante und Zustand. Match Attax: verkaufte eBay-Angebote. Weitere Quellen
    (z. B. PriceCharting, TCGplayer umgerechnet) ergänzend. `value_eur`, `value_low_eur`,
