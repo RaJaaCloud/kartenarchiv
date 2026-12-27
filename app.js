@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272146";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272146";
-import { createTrade } from "./tausch.js?v=202612272146";
+import { store, DEMO } from "./store.js?v=202612272151";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272151";
+import { createTrade } from "./tausch.js?v=202612272151";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272146";
+export const APP_VERSION = "202612272151";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -420,18 +420,27 @@ function scanField(files) {
   return { el: h("div", { class: "photo-field" }, btn, thumbs, input), start: () => open("front") };
 }
 
+// Kaufjahre für die Auswahl: aktuelles Jahr abwärts bis 2000
+const KAUFJAHRE = (() => { const y = new Date().getFullYear(); return Array.from({ length: y - 1999 }, (_, i) => String(y - i)); })();
+const kaufText = (c) => c.purchase_date ? new Date(c.purchase_date).toLocaleDateString("de-DE") : c.purchase_year ? String(c.purchase_year) : null;
+
 function viewNew(prefill = {}) {
   const files = {};
   const scan = scanField(files);
   // Thema und Sprache der zuletzt gespeicherten Karte vorauswählen
   const last = (() => { try { return JSON.parse(localStorage.getItem("letzte-karte") || "{}"); } catch { return {}; } })();
   prefill = { theme: last.theme, language: last.language, ...prefill };
-  const dateInput = h("input", { name: "purchase_date", type: "date" });
+  const yearSel = h("select", { name: "purchase_year" },
+    h("option", { value: "" }, "Keine Angabe"), KAUFJAHRE.map((y) => h("option", { value: y }, y)));
+  const dateInput = h("input", { name: "purchase_date", type: "date",
+    onchange: () => { if (dateInput.value) yearSel.value = dateInput.value.slice(0, 4); } });
   let origin = "keine_angabe";
   const kaufBox = h("div", { class: "kauf", hidden: true },
     h("label", {}, "Preis in €", h("input", { name: "purchase_price", inputmode: "decimal", placeholder: "z. B. 4,99" })),
-    h("label", {}, "Kaufdatum (leer = keine Angabe)", dateInput,
-      h("button", { type: "button", class: "linkbtn", onclick: () => { dateInput.value = ""; } }, "Keine Angabe")),
+    h("label", {}, "Kaufjahr", yearSel),
+    h("details", { class: "exact-date" }, h("summary", {}, "Genaues Kaufdatum eintragen (freiwillig)"),
+      h("label", {}, "Kaufdatum", dateInput,
+        h("button", { type: "button", class: "linkbtn", onclick: () => { dateInput.value = ""; } }, "Datum löschen"))),
     photoField("Foto vom Pack / Booster / Display", "pack", files),
     photoField("Foto vom Kassenbon", "receipt", files));
 
@@ -459,6 +468,8 @@ function viewNew(prefill = {}) {
     if (origin === "kauf") {
       fields.purchase_price = num(fd.get("purchase_price"));
       fields.purchase_date = fd.get("purchase_date") || null;
+      fields.purchase_year = fields.purchase_date ? parseInt(fields.purchase_date.slice(0, 4), 10)
+        : fd.get("purchase_year") ? parseInt(fd.get("purchase_year"), 10) : null;
     }
     const submit = form.querySelector("[type=submit]");
     submit.disabled = true; submit.textContent = "Wird gespeichert …";
@@ -533,7 +544,7 @@ async function viewCard(id) {
   const summary = c.status === "bewertet" || c.value_eur != null ? h("div", { class: "facts" },
     fact("Aktueller Wert", c.value_eur != null ? euro(c.value_eur) + (c.value_low_eur != null ? ` (${euro(c.value_low_eur)} – ${euro(c.value_high_eur)})` : "") : "–"),
     fact("Echtheit", c.authenticity_pct != null ? `${c.authenticity_pct} %` : "–", c.authenticity_note),
-    fact("Kaufpreis", c.purchase_price != null ? euro(c.purchase_price) : "–"),
+    fact("Kaufpreis", c.purchase_price != null ? euro(c.purchase_price) : "–", kaufText(c) ? `Gekauft: ${kaufText(c)}` : null),
     fact("PSA-Grading", { ja: "Empfohlen", nein: "Nicht empfohlen", vielleicht: "Vielleicht" }[c.grading_recommendation] || "–",
       [c.grading_expected_grade && `Erwartet: PSA ${c.grading_expected_grade}`, c.grading_value_after_eur != null && `Wert danach ca. ${euro(c.grading_value_after_eur)}`, c.grading_note].filter(Boolean).join(". ")),
     fact("In 5 Jahren", c.outlook_5y || "–"),
@@ -546,12 +557,14 @@ async function viewCard(id) {
     const fd = new FormData(form);
     const fields = {};
     const numeric = ["purchase_price", "value_eur", "value_low_eur", "value_high_eur", "grading_value_after_eur", "sale_price_eur", "sold_price_eur", "best_offer_min_eur"];
-    const ints = ["year", "number_sort", "authenticity_pct"];
+    const ints = ["year", "number_sort", "authenticity_pct", "purchase_year"];
     for (const [k, v] of fd.entries()) {
       if (v instanceof File) continue;
       if (k === "answer") continue;
       fields[k] = numeric.includes(k) ? num(v) : ints.includes(k) ? (v === "" ? null : parseInt(v, 10)) : (v.trim() === "" ? null : v.trim());
     }
+    // Ein genaues Datum bestimmt auch das Kaufjahr
+    if (fields.purchase_date) fields.purchase_year = parseInt(fields.purchase_date.slice(0, 4), 10);
     if (isAdmin && form.querySelector("[name=for_sale]")) Object.assign(fields, saleFields(c, form, fields));
     if (fields.card_number && (fields.number_sort == null || fields.card_number !== c.card_number)) {
       fields.number_sort = numberSort(fields.card_number);
@@ -584,7 +597,10 @@ async function viewCard(id) {
 
     h("fieldset", {}, h("legend", {}, "Herkunft"),
       sel("Herkunft", "origin", ORIGINS.map((o) => [o.id, o.label]), false),
-      h("div", { class: "two" }, inp("Kaufpreis €", "purchase_price", { decimal: true }), inp("Kaufdatum", "purchase_date", { type: "date" }))),
+      h("div", { class: "two" }, inp("Kaufpreis €", "purchase_price", { decimal: true }),
+        sel("Kaufjahr", "purchase_year", KAUFJAHRE.includes(String(c.purchase_year ?? "")) || c.purchase_year == null
+          ? KAUFJAHRE.map((y) => [y, y]) : [[String(c.purchase_year), String(c.purchase_year)], ...KAUFJAHRE.map((y) => [y, y])])),
+      inp("Genaues Kaufdatum (freiwillig)", "purchase_date", { type: "date" })),
 
     h("fieldset", {}, h("legend", {}, "Wert und Echtheit"),
       h("div", { class: "three" }, inp("Wert €", "value_eur", { decimal: true }), inp("von €", "value_low_eur", { decimal: true }), inp("bis €", "value_high_eur", { decimal: true })),
