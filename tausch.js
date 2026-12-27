@@ -160,6 +160,29 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
   }
 
   // ---------------------------------------------------------------- Wir bieten
+  // Gruppen anbieten oder behalten; gilt immer für alle Exemplare einer Karte
+  async function setOffered(groups, offered) {
+    const ids = groups.flatMap((o) => o.all).filter((c) => !!c.trade_hidden === offered).map((c) => c.id);
+    try {
+      // In Portionen, damit die Anfrage bei vielen Karten nicht zu lang wird
+      for (let i = 0; i < ids.length; i += 100) await store.updateCards(ids.slice(i, i + 100), { trade_hidden: !offered });
+    } catch (err) { console.error(err); toast("Hat nicht geklappt: " + (err.message || err)); }
+    await refresh().catch((err) => console.error(err));
+    if (state.tab === "doppelt" && state.arg === "liste") go("doppelt", "liste");
+  }
+
+  // Ein Haken für alle: an = alle angeboten, Strich = nur ein Teil
+  function offerAllBox(list) {
+    const n = list.filter((o) => !o.hidden).length;
+    const box = h("input", { type: "checkbox", checked: n === list.length, onchange: () => {
+      box.disabled = true;
+      return setOffered(list, box.checked);
+    } });
+    box.indeterminate = n > 0 && n < list.length;
+    return h("label", { class: "check offer-all" }, box,
+      h("span", {}, "Alle doppelten Karten anbieten", h("small", {}, `${n} von ${list.length} ausgewählt`)));
+  }
+
   function offerRow(o) {
     const c = o.card;
     const n = o.copies.length;
@@ -169,13 +192,9 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
         h("div", { class: "row-title" }, c.name || `Nr. ${c.card_number}`),
         h("div", { class: "row-sub" }, `${icon(c)} ${describe(c)}`),
         h("div", { class: "chips" }, h("span", { class: "chip" }, o.hidden ? "Wird nicht angeboten" : `${n}× abzugeben`))),
-      h("button", { class: "small", onclick: async (e) => {
+      h("button", { class: "small", onclick: (e) => {
         e.currentTarget.disabled = true;
-        try {
-          for (const x of o.all) if (!!x.trade_hidden === o.hidden) await store.updateCard(x.id, { trade_hidden: !o.hidden });
-          await refresh();
-          go("doppelt", "liste");
-        } catch (err) { console.error(err); toast("Hat nicht geklappt: " + (err.message || err)); go("doppelt", "liste"); }
+        return setOffered([o], o.hidden);
       } }, o.hidden ? "Anbieten" : "Behalten"));
   }
 
@@ -293,7 +312,7 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
     root.append(linkSlot,
       h("div", { class: "group" }, h("h2", {}, "🎁 Wir bieten", h("small", {}, countLabel(active.reduce((s, o) => s + o.copies.length, 0))))),
       h("p", { class: "hint" }, "Kommt automatisch aus dem Archiv. Euer schönstes Exemplar bleibt immer bei euch. Karten im Verkauf fehlen hier."),
-      ...(list.length ? list.map(offerRow) : [h("p", { class: "empty" }, "Noch keine Karten zum Tauschen übrig.")]),
+      ...(list.length ? [offerAllBox(list), ...list.map(offerRow)] : [h("p", { class: "empty" }, "Noch keine Karten zum Tauschen übrig.")]),
       wishSlot, adSlot);
 
     async function wishes() {
