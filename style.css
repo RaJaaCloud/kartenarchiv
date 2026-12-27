@@ -213,3 +213,15 @@ label.pickrow .dup { flex: none; }
 .scan-thumbs img { width: 100%; max-height: 170px; object-fit: contain; border-radius: 6px; }
 .scan-thumbs small { color: var(--muted); }
 .scan-btn[hidden] { display: none; }
+
+.usermenu { position: relative; }
+.usermenu-list { position: absolute; right: 0; top: calc(100% + 6px); min-width: 170px; background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); overflow: hidden; z-index: 20; }
+.usermenu-list[hidden] { display: none; }
+.usermenu-list button { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit;
+  padding: 12px 16px; font-size: 15px; }
+.usermenu-list button + button { border-top: 1px solid var(--line); }
+.cl-day { background: var(--card); border-radius: 12px; padding: 4px 14px 8px; margin: 0 0 12px; }
+.cl-day h3 { font-size: 14px; margin: 10px 0 4px; }
+.cl-day ul { margin: 0; padding-left: 20px; }
+.cl-day li { margin: 6px 0; line-height: 1.4; }
