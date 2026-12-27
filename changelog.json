@@ -2,6 +2,7 @@
   {
     "datum": "2026-12-27",
     "punkte": [
+      "Im Menü „Doppelt“ gibt es jetzt den Knopf „Angebote zusammenstellen“. Er öffnet ein neues Verkaufsangebot, in dem schon nur Eure doppelten Karten angezeigt werden.",
       "Der Menüpunkt „Fragen“ unten ist weg. Rückfragen stehen jetzt unter „To Do“ und lassen sich dort direkt beantworten.",
       "Neuer Menüpunkt „To Do“: kleine offene Punkte zu Euren Karten, z. B. fehlender Zustand oder Kaufpreis. Die Zahl neben dem Namen zeigt, wie viele offen sind.",
       "Neue Sprache „Chinesisch“. Die sechs chinesischen One-Piece-Karten aus „Legacy of the Master“ stehen jetzt mit Sprache Chinesisch unter 2025 (Jahr der japanischen Ausgabe).",
@@ -12,6 +13,10 @@
       "Karte scannen mit einem Knopf: Die Kamera startet sofort, erst Vorderseite, dann gleich die Rückseite."
     ],
     "bilder": [
+      {
+        "datei": "doppelt-angebote.jpg",
+        "text": "Angebote zusammenstellen im Menü Doppelt"
+      },
       {
         "datei": "todo-menue.jpg",
         "text": "Menü mit To Do"
