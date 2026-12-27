@@ -225,3 +225,12 @@ label.pickrow .dup { flex: none; }
 .cl-day h3 { font-size: 14px; margin: 10px 0 4px; }
 .cl-day ul { margin: 0; padding-left: 20px; }
 .cl-day li { margin: 6px 0; line-height: 1.4; }
+
+.cl-shots { display: flex; gap: 10px; overflow-x: auto; padding: 6px 0 4px; -webkit-overflow-scrolling: touch; }
+.cl-shot { flex: none; width: 120px; background: none; border: 0; padding: 0; color: inherit; text-align: left; }
+.cl-shot img { width: 120px; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.cl-shot small { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.3; }
+.cl-zoom { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.88); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 20px; color: #fff; }
+.cl-zoom img { max-width: 100%; max-height: 82vh; border-radius: 12px; }
+.cl-zoom p { margin: 12px 0 0; text-align: center; }

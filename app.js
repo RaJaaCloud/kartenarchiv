@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272158";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272158";
-import { createTrade } from "./tausch.js?v=202612272158";
+import { store, DEMO } from "./store.js?v=202612272203";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272203";
+import { createTrade } from "./tausch.js?v=202612272203";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272158";
+export const APP_VERSION = "202612272203";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -1011,6 +1011,13 @@ async function start() {
 // ------------------------------------------------------------------
 // Change-Log (Einträge stehen in changelog.json, neueste zuerst)
 // ------------------------------------------------------------------
+// Screenshot groß anzeigen, Tippen schließt
+function showShot(b) {
+  const o = h("div", { class: "cl-zoom", onclick: () => o.remove() },
+    h("img", { src: `changelog/${b.datei}`, alt: b.text || "" }), b.text ? h("p", {}, b.text) : null);
+  document.body.append(o);
+}
+
 async function viewChangelog() {
   $view.append(h("h2", { class: "page" }, "Change-Log"), h("p", { class: "hint" }, "Was sich in der App zuletzt geändert hat."));
   try {
@@ -1018,7 +1025,11 @@ async function viewChangelog() {
     $view.append(h("div", { class: "changelog" }, list.map((e) =>
       h("section", { class: "cl-day" },
         h("h3", {}, new Date(e.datum + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })),
-        h("ul", {}, e.punkte.map((p) => h("li", {}, p)))))));
+        h("ul", {}, e.punkte.map((p) => h("li", {}, p))),
+        e.bilder?.length ? h("div", { class: "cl-shots" }, e.bilder.map((b) =>
+          h("button", { type: "button", class: "cl-shot", onclick: () => showShot(b) },
+            h("img", { src: `changelog/${b.datei}`, alt: b.text || "", loading: "lazy" }),
+            b.text ? h("small", {}, b.text) : null))) : null))));
   } catch {
     $view.append(h("p", { class: "empty" }, "Change-Log konnte nicht geladen werden."));
   }

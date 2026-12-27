@@ -1,32 +1,76 @@
 [
-  { "datum": "2026-12-27", "punkte": [
-    "Neues Menü oben rechts unter Deinem Namen, mit „Change-Log“ und „Abmelden“.",
-    "Beim Kauf wählst Du jetzt nur das Kaufjahr aus (Voreinstellung: Keine Angabe). Ein genaues Datum kannst Du freiwillig ergänzen.",
-    "Beim Anlegen musst Du kein Thema mehr wählen. Claude erkennt Pokémon, One Piece oder Match Attax selbst.",
-    "Karte scannen mit einem Knopf: Die Kamera startet sofort, erst Vorderseite, dann gleich die Rückseite."
-  ] },
-  { "datum": "2026-12-23", "punkte": [
-    "Bei gespeicherten Karten kannst Du nachträglich Fotos vom Pack, Booster, Display oder Kassenbon hinzufügen.",
-    "Thema und Sprache der letzten Karte werden beim Anlegen vorausgewählt.",
-    "Kaufdatum steht beim Anlegen auf „Keine Angabe“.",
-    "Angebote zusammenstellen: Einzelkarte, Aussuch-Angebot oder Themen- und Vereinspaket.",
-    "Tauschanzeige für Kleinanzeigen zum Kopieren."
-  ] },
-  { "datum": "2026-12-22", "punkte": [
-    "Tauschliste mit Link zum Teilen und Tauschhilfe.",
-    "Die Suche findet jetzt jedes Wort einzeln, egal ob mit oder ohne Akzent. Eine Zahl findet nur die Kartennummer.",
-    "Neu: Suche per Foto über das 📷 neben dem Suchfeld.",
-    "Die App lädt neue Versionen selbst, ohne dass Du sie neu installieren musst.",
-    "Fotos werden schärfer hochgeladen und zeigen die echten Kartenecken."
-  ] },
-  { "datum": "2026-12-20", "punkte": [
-    "Kartenfotos sehen natürlicher aus, ohne künstliche Nachbearbeitung.",
-    "Ersetzte Fotos werden bei der nächsten Auswertung neu zugeschnitten."
-  ] },
-  { "datum": "2026-12-19", "punkte": [
-    "Das Kartenarchiv ist online: Karten fotografieren, Claude bestimmt Name, Wert, Echtheit und Grading-Chance.",
-    "Fotos werden automatisch zugeschnitten und mit einem schwarzen Rahmen gezeigt.",
-    "Nach unten ziehen lädt die Karten neu.",
-    "Eigenes App-Symbol aus echten Kartenfotos."
-  ] }
+  {
+    "datum": "2026-12-27",
+    "punkte": [
+      "Im Change-Log gibt es jetzt Bilder. Tippe ein Bild an, um es groß zu sehen.",
+      "Neues Menü oben rechts unter Deinem Namen, mit „Change-Log“ und „Abmelden“.",
+      "Beim Kauf wählst Du jetzt nur das Kaufjahr aus (Voreinstellung: Keine Angabe). Ein genaues Datum kannst Du freiwillig ergänzen.",
+      "Beim Anlegen musst Du kein Thema mehr wählen. Claude erkennt Pokémon, One Piece oder Match Attax selbst.",
+      "Karte scannen mit einem Knopf: Die Kamera startet sofort, erst Vorderseite, dann gleich die Rückseite."
+    ],
+    "bilder": [
+      {
+        "datei": "menue.jpg",
+        "text": "Menü unter dem Namen"
+      },
+      {
+        "datei": "neu-scan.jpg",
+        "text": "Scannen und Kaufjahr"
+      }
+    ]
+  },
+  {
+    "datum": "2026-12-23",
+    "punkte": [
+      "Bei gespeicherten Karten kannst Du nachträglich Fotos vom Pack, Booster, Display oder Kassenbon hinzufügen.",
+      "Thema und Sprache der letzten Karte werden beim Anlegen vorausgewählt.",
+      "Kaufdatum steht beim Anlegen auf „Keine Angabe“.",
+      "Angebote zusammenstellen: Einzelkarte, Aussuch-Angebot oder Themen- und Vereinspaket.",
+      "Tauschanzeige für Kleinanzeigen zum Kopieren."
+    ],
+    "bilder": [
+      {
+        "datei": "fotos-ergaenzen.jpg",
+        "text": "Fotos nachträglich ergänzen"
+      }
+    ]
+  },
+  {
+    "datum": "2026-12-22",
+    "punkte": [
+      "Tauschliste mit Link zum Teilen und Tauschhilfe.",
+      "Die Suche findet jetzt jedes Wort einzeln, egal ob mit oder ohne Akzent. Eine Zahl findet nur die Kartennummer.",
+      "Neu: Suche per Foto über das 📷 neben dem Suchfeld.",
+      "Die App lädt neue Versionen selbst, ohne dass Du sie neu installieren musst.",
+      "Fotos werden schärfer hochgeladen und zeigen die echten Kartenecken."
+    ],
+    "bilder": [
+      {
+        "datei": "suche.jpg",
+        "text": "Suche mit Foto-Knopf"
+      }
+    ]
+  },
+  {
+    "datum": "2026-12-20",
+    "punkte": [
+      "Kartenfotos sehen natürlicher aus, ohne künstliche Nachbearbeitung.",
+      "Ersetzte Fotos werden bei der nächsten Auswertung neu zugeschnitten."
+    ]
+  },
+  {
+    "datum": "2026-12-19",
+    "punkte": [
+      "Das Kartenarchiv ist online: Karten fotografieren, Claude bestimmt Name, Wert, Echtheit und Grading-Chance.",
+      "Fotos werden automatisch zugeschnitten und mit einem schwarzen Rahmen gezeigt.",
+      "Nach unten ziehen lädt die Karten neu.",
+      "Eigenes App-Symbol aus echten Kartenfotos."
+    ],
+    "bilder": [
+      {
+        "datei": "archiv.jpg",
+        "text": "Das Archiv"
+      }
+    ]
+  }
 ]

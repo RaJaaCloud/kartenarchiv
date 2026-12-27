@@ -32,5 +32,6 @@ Ohne Eintrag in `config.js` läuft die App im Demo-Modus (Daten nur im Browser).
 ## Change-Log
 
 Jede sichtbare Änderung an der App bekommt einen Eintrag in `changelog.json`
-(neuestes Datum oben, kurze Sätze in einfachem Deutsch). Die App zeigt ihn
+(neuestes Datum oben, kurze Sätze in einfachem Deutsch), wo es etwas zu sehen gibt
+mit Screenshot in `changelog/` (nur Beispieldaten, das Repo ist öffentlich). Die App zeigt ihn
 im Menü unter dem Namen → „Change-Log“. Danach `tools/version.sh` ausführen.
