@@ -60,6 +60,7 @@ create table if not exists public.cards (
   origin text not null default 'keine_angabe' check (origin in ('keine_angabe', 'tausch', 'kauf')),
   purchase_price numeric(10, 2),
   purchase_date date,
+  purchase_year smallint check (purchase_year between 1990 and 2100), -- wenn nur das Jahr bekannt ist
 
   -- Bewertung
   value_eur numeric(10, 2),
