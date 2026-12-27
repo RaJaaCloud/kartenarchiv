@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272224";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272224";
-import { createTrade } from "./tausch.js?v=202612272224";
+import { store, DEMO } from "./store.js?v=202612272232";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272232";
+import { createTrade } from "./tausch.js?v=202612272232";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272224";
+export const APP_VERSION = "202612272232";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -59,7 +59,7 @@ function cardTodos(c) {
   if (!owned(c)) return [];
   const done = new Set(c.todo_erledigt || []);
   const out = [];
-  if (c.status === "frage") out.push({ text: `Rückfrage beantworten: ${c.question || "Bitte Name und Nummer prüfen."}` });
+  if (c.status === "frage") out.push({ frage: true, text: `Rückfrage: ${c.question || "Bitte Name und Nummer prüfen."}` });
   if (c.todo_hinweis) out.push({ key: `hinweis:${shortHash(c.todo_hinweis)}`, text: c.todo_hinweis, ok: "Erledigt" });
   if (c.status === "bewertet" && !c.condition) out.push({ text: "Zustand eintragen (unter „Bestimmung“)." });
   if (c.status === "bewertet" && c.identification_confidence != null && c.identification_confidence < 90)
@@ -88,6 +88,22 @@ function todoItem(t, { showCard = true } = {}) {
       showCard ? h("button", { type: "button", class: "todo-card", onclick: () => go("karte", t.c.id) },
         t.c.name || "Neue Karte", t.c.card_number ? ` · Nr. ${t.c.card_number}` : "") : null,
       h("div", {}, t.text)),
+    // Rückfragen direkt hier beantworten
+    t.frage && showCard ? (() => {
+      const ta = h("textarea", { rows: 2, placeholder: "Deine Antwort, z. B. Nr. 025/165" });
+      return h("div", { class: "todo-answer" }, ta,
+        h("button", { type: "button", class: "primary small", onclick: async (e) => {
+          const answer = ta.value.trim();
+          if (!answer) { toast("Bitte erst eine Antwort eintippen."); return; }
+          e.currentTarget.disabled = true;
+          try {
+            await store.updateCard(t.c.id, { notes: [t.c.notes, `Antwort auf Rückfrage: ${answer}`].filter(Boolean).join("\n"), status: "neu", question: null });
+            await refresh();
+            toast("Danke! Claude schaut nochmal drauf.");
+            go(state.tab, state.arg);
+          } catch (err) { toast("Fehler: " + (err.message || err)); e.currentTarget.disabled = false; }
+        } }, "Antwort senden"));
+    })() : null,
     h("div", { class: "todo-actions" },
       showCard ? h("button", { type: "button", class: "secondary small", onclick: () => go("karte", t.c.id) }, "Öffnen") : null,
       t.key ? h("button", { type: "button", class: "secondary small", onclick: async (e) => {
@@ -191,10 +207,6 @@ const state = { cards: [], listings: [], tab: "archiv", filter: "alle", search: 
 
 async function refresh() {
   [state.cards, state.listings] = await Promise.all([store.listCards(), store.listListings()]);
-  const open = state.cards.filter((c) => c.status === "frage").length;
-  const badge = document.getElementById("badge-fragen");
-  badge.hidden = !open;
-  badge.textContent = open;
   updateTodoBadge();
 }
 
@@ -203,7 +215,7 @@ function go(tab, arg) {
   state.arg = arg;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard, changelog: viewChangelog, todo: viewTodo, angebote: viewListings };
+  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, karte: viewCard, changelog: viewChangelog, todo: viewTodo, angebote: viewListings };
   $view.replaceChildren();
   views[tab](arg);
 }
@@ -403,16 +415,6 @@ function viewDuplicates(part = "doppelte") {
       : h("p", { class: "empty" }, "Noch keine doppelten Karten erkannt.")));
 }
 
-// ------------------------------------------------------------------
-// Rückfragen
-// ------------------------------------------------------------------
-function viewQuestions() {
-  const open = state.cards.filter((c) => c.status === "frage");
-  $view.append(h("h2", { class: "page" }, "❓ Rückfragen"),
-    h("p", { class: "hint" }, "Bei diesen Karten war die Erkennung nicht sicher. Öffne die Karte, trage Name oder Nummer ein und tippe auf „Speichern“."),
-    h("div", {}, open.length ? open.map((c) => h("div", { class: "qa" }, h("p", { class: "q" }, c.question || "Bitte Name und Nummer prüfen."), cardRow(c)))
-      : h("p", { class: "empty" }, "Keine offenen Fragen. 👍")));
-}
 
 // ------------------------------------------------------------------
 // Neue Karte

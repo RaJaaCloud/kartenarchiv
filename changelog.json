@@ -2,6 +2,7 @@
   {
     "datum": "2026-12-27",
     "punkte": [
+      "Der Menüpunkt „Fragen“ unten ist weg. Rückfragen stehen jetzt unter „To Do“ und lassen sich dort direkt beantworten.",
       "Neuer Menüpunkt „To Do“: kleine offene Punkte zu Euren Karten, z. B. fehlender Zustand oder Kaufpreis. Die Zahl neben dem Namen zeigt, wie viele offen sind.",
       "Neue Sprache „Chinesisch“. Die sechs chinesischen One-Piece-Karten aus „Legacy of the Master“ stehen jetzt mit Sprache Chinesisch unter 2025 (Jahr der japanischen Ausgabe).",
       "Im Change-Log gibt es jetzt Bilder. Tippe ein Bild an, um es groß zu sehen.",
@@ -18,6 +19,10 @@
       {
         "datei": "todo.jpg",
         "text": "Die To-Do-Liste"
+      },
+      {
+        "datei": "todo-frage.jpg",
+        "text": "Rückfrage im To Do beantworten"
       },
       {
         "datei": "menue.jpg",

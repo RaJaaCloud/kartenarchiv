@@ -246,3 +246,7 @@ label.pickrow .dup { flex: none; }
 .secondary.small { padding: 6px 12px; font-size: 14px; width: auto; }
 .card-todos { margin: 0 0 12px; }
 .card-todos > b { display: block; margin: 0 2px; }
+
+.todo-answer { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.todo-answer textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; background: var(--bg); color: inherit; }
+.primary.small { padding: 8px 14px; font-size: 14px; width: auto; align-self: flex-start; }
