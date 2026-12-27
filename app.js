@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612251027";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612251027";
-import { createTrade } from "./tausch.js?v=202612251027";
+import { store, DEMO } from "./store.js?v=202612272148";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272148";
+import { createTrade } from "./tausch.js?v=202612272148";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612251027";
+export const APP_VERSION = "202612272148";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -403,8 +403,46 @@ function photoField(label, key, files, required, camera = false) {
   return h("div", { class: "photo-field" }, btn, input, prev);
 }
 
+// Scannen beim Anlegen: ein Knopf, erst Vorderseite, dann direkt Rückseite.
+function scanField(files) {
+  let side = "front";
+  const prevs = { front: h("img", { alt: "Vorderseite" }), back: h("img", { alt: "Rückseite" }) };
+  const input = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true,
+    onchange: (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      files[side] = f;
+      prevs[side].src = URL.createObjectURL(f);
+      const wasFront = side === "front";
+      side = !files.front ? "front" : !files.back ? "back" : null;
+      update();
+      // Nach der Vorderseite gleich die Kamera für die Rückseite öffnen (klappt, wenn das Handy es erlaubt)
+      if (wasFront && side === "back") { try { input.click(); } catch { /* dann per Knopf */ } }
+    } });
+  const open = (which) => { side = which; input.click(); };
+  const lbl = h("span", { class: "lbl" });
+  const sub = h("small", {});
+  const btn = h("button", { type: "button", class: "photo-btn scan-btn", onclick: () => open(side || "front") }, lbl, sub);
+  const thumbs = h("div", { class: "scan-thumbs" }, ["front", "back"].map((k) =>
+    h("button", { type: "button", class: "scan-thumb", hidden: true, onclick: () => open(k) },
+      prevs[k], h("small", {}, k === "front" ? "Vorderseite · neu" : "Rückseite · neu"))));
+  function update() {
+    const done = files.front && files.back;
+    btn.classList.toggle("done", !!done);
+    btn.hidden = !!done;
+    lbl.textContent = side === "back" ? "📷 Jetzt die Rückseite *" : "📷 Karte scannen *";
+    sub.textContent = side === "back" ? "Vorderseite ✓ · Karte umdrehen" : "Erst Vorderseite, dann Rückseite";
+    thumbs.children[0].hidden = !files.front;
+    thumbs.children[1].hidden = !files.back;
+  }
+  update();
+  return { el: h("div", { class: "photo-field" }, btn, thumbs, input), start: () => open("front") };
+}
+
 function viewNew(prefill = {}) {
   const files = {};
+  const scan = scanField(files);
   // Thema und Sprache der zuletzt gespeicherten Karte vorauswählen
   const last = (() => { try { return JSON.parse(localStorage.getItem("letzte-karte") || "{}"); } catch { return {}; } })();
   prefill = { theme: last.theme, language: last.language, ...prefill };
@@ -426,10 +464,10 @@ function viewNew(prefill = {}) {
 
   const form = h("form", { class: "form", onsubmit: async (e) => {
     e.preventDefault();
-    if (!files.front || !files.back) { toast("Bitte Vorder- und Rückseite fotografieren."); return; }
+    if (!files.front || !files.back) { toast("Bitte Vorder- und Rückseite scannen."); return; }
     const fd = new FormData(form);
     const fields = {
-      theme: fd.get("theme") || null,
+      theme: null, // erkennt die Auswertung
       language: fd.get("language") || "de",
       name: fd.get("name")?.trim() || null,
       card_number: fd.get("card_number")?.trim() || null,
@@ -461,12 +499,7 @@ function viewNew(prefill = {}) {
     }
   } },
     h("h2", { class: "page" }, "＋ Neue Karte"),
-    h("label", {}, "Thema",
-      h("select", { name: "theme" },
-        h("option", { value: "" }, "Weiß nicht / Claude erkennt es"),
-        THEMES.map((t) => h("option", { value: t.id, selected: prefill.theme === t.id }, `${t.icon} ${t.label}`)))),
-    photoField("Vorderseite", "front", files, true, true),
-    photoField("Rückseite", "back", files, true, true),
+    scan.el,
     h("fieldset", {}, h("legend", {}, "Woher kommt die Karte?"), originBtns, kaufBox),
     h("details", {},
       h("summary", {}, "Mehr Angaben (freiwillig)"),
@@ -477,6 +510,8 @@ function viewNew(prefill = {}) {
       h("label", {}, "Notiz", h("textarea", { name: "notes", rows: 2 }))),
     h("button", { type: "submit", class: "primary" }, "Karte speichern"));
   $view.append(form);
+  // Kam man per Tippen hierher (Tab „Neu“ oder „Nächste Karte“), startet die Kamera gleich
+  if (navigator.userActivation?.isActive) scan.start();
 }
 
 // ------------------------------------------------------------------
