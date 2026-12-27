@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272216";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272216";
-import { createTrade } from "./tausch.js?v=202612272216";
+import { store, DEMO } from "./store.js?v=202612272224";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612272224";
+import { createTrade } from "./tausch.js?v=202612272224";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272216";
+export const APP_VERSION = "202612272224";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -48,6 +48,59 @@ const SALE_LABEL = Object.fromEntries(SALE_STATUS);
 const SALE_FORMATS = [["festpreis", "Sofortkauf"], ["auktion", "Auktion"]];
 // Verkaufte Karten sind nicht mehr in der Sammlung.
 const owned = (c) => c.sale_status !== "verkauft";
+
+// ------------------------------------------------------------------
+// To Do: offene Kleinigkeiten, die man selbst klären kann (aus den Kartendaten)
+// key: zum Abhaken (wird in cards.todo_erledigt gespeichert); fix: verschwindet von selbst
+// ------------------------------------------------------------------
+const TODO_KAUFPREIS_AB = 10; // Kaufpreis nur bei wertvolleren Karten nachfragen
+const shortHash = (s) => { let x = 0; for (const ch of String(s)) x = (x * 31 + ch.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
+function cardTodos(c) {
+  if (!owned(c)) return [];
+  const done = new Set(c.todo_erledigt || []);
+  const out = [];
+  if (c.status === "frage") out.push({ text: `Rückfrage beantworten: ${c.question || "Bitte Name und Nummer prüfen."}` });
+  if (c.todo_hinweis) out.push({ key: `hinweis:${shortHash(c.todo_hinweis)}`, text: c.todo_hinweis, ok: "Erledigt" });
+  if (c.status === "bewertet" && !c.condition) out.push({ text: "Zustand eintragen (unter „Bestimmung“)." });
+  if (c.status === "bewertet" && c.identification_confidence != null && c.identification_confidence < 90)
+    out.push({ key: "erkennung", text: `Angaben mit der Karte vergleichen (nur zu ${c.identification_confidence} % sicher erkannt).`, ok: "Passt" });
+  if (c.status === "bewertet" && Number(c.value_eur) >= TODO_KAUFPREIS_AB && c.purchase_price == null && c.origin !== "tausch")
+    out.push({ key: "kaufpreis", text: `Kaufpreis eintragen, falls bekannt (Wert ca. ${euro(c.value_eur)}).`, ok: "Weiß ich nicht" });
+  return out.filter((t) => !t.key || !done.has(t.key));
+}
+function allTodos() {
+  return sortCards(state.cards).flatMap((c) => cardTodos(c).map((t) => ({ ...t, c })));
+}
+function updateTodoBadge() {
+  const n = allTodos().length;
+  const b = document.getElementById("badge-todo");
+  if (b) { b.hidden = !n; b.textContent = n; }
+  const u = document.getElementById("btn-user");
+  if (u && store.user) u.textContent = `${store.user.name}${n ? ` (${n})` : ""} ▾`;
+}
+async function tickTodo(c, key) {
+  await store.updateCard(c.id, { todo_erledigt: [...new Set([...(c.todo_erledigt || []), key])] });
+  await refresh();
+}
+function todoItem(t, { showCard = true } = {}) {
+  return h("div", { class: "todo" },
+    h("div", { class: "todo-main" },
+      showCard ? h("button", { type: "button", class: "todo-card", onclick: () => go("karte", t.c.id) },
+        t.c.name || "Neue Karte", t.c.card_number ? ` · Nr. ${t.c.card_number}` : "") : null,
+      h("div", {}, t.text)),
+    h("div", { class: "todo-actions" },
+      showCard ? h("button", { type: "button", class: "secondary small", onclick: () => go("karte", t.c.id) }, "Öffnen") : null,
+      t.key ? h("button", { type: "button", class: "secondary small", onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try { await tickTodo(t.c, t.key); go(state.tab, state.arg); } catch (err) { toast("Fehler: " + (err.message || err)); }
+      } }, `✓ ${t.ok}`) : null));
+}
+function viewTodo() {
+  const list = allTodos();
+  $view.append(h("h2", { class: "page" }, "To Do"),
+    h("p", { class: "hint" }, "Kleine offene Punkte, die Ihr selbst klären könnt. Erledigtes verschwindet von allein oder per Haken."),
+    list.length ? h("div", { class: "todos" }, list.map((t) => todoItem(t))) : h("p", { class: "empty" }, "Alles erledigt. 👍"));
+}
 
 // ------------------------------------------------------------------
 // Hilfsfunktionen
@@ -142,6 +195,7 @@ async function refresh() {
   const badge = document.getElementById("badge-fragen");
   badge.hidden = !open;
   badge.textContent = open;
+  updateTodoBadge();
 }
 
 function go(tab, arg) {
@@ -149,7 +203,7 @@ function go(tab, arg) {
   state.arg = arg;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard, changelog: viewChangelog, angebote: viewListings };
+  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, fragen: viewQuestions, karte: viewCard, changelog: viewChangelog, todo: viewTodo, angebote: viewListings };
   $view.replaceChildren();
   views[tab](arg);
 }
@@ -633,7 +687,10 @@ async function viewCard(id) {
         await store.deleteCard(c); await refresh(); toast("Gelöscht."); go("archiv");
       } }, "Karte löschen") : null));
 
-  $view.append(...[header,
+  const myTodos = cardTodos(c).map((t) => ({ ...t, c }));
+  const todoBox = myTodos.length ? h("div", { class: "todos card-todos" }, h("b", {}, "To Do"),
+    myTodos.map((t) => todoItem(t, { showCard: false }))) : null;
+  $view.append(...[header, todoBox,
     h("div", { class: "photos" }, photo("Vorderseite", "front"), photo("Rückseite", "back"),
       c.pack_path ? photo("Pack / Display", "pack") : null, c.receipt_path ? photo("Kassenbon", "receipt") : null),
     summary, form].filter(Boolean));
@@ -987,6 +1044,7 @@ async function start() {
   document.getElementById("tabs").hidden = false;
   document.getElementById("usermenu").hidden = false;
   document.getElementById("btn-user").textContent = `${store.user.name} ▾`;
+  updateTodoBadge();
   await refresh();
   go("archiv");
   // Fotos der geteilten Tauschliste nachziehen (z. B. für neue Doppelte)
@@ -1004,6 +1062,7 @@ async function start() {
     btn.setAttribute("aria-expanded", String(!list.hidden));
   });
   document.addEventListener("click", (e) => { if (!e.target.closest("#usermenu")) close(); });
+  document.getElementById("btn-todo").addEventListener("click", async () => { close(); await refresh(); go("todo"); });
   document.getElementById("btn-changelog").addEventListener("click", () => { close(); go("changelog"); });
   document.getElementById("btn-logout").addEventListener("click", async () => { close(); await store.logout(); viewLogin(); });
 })();

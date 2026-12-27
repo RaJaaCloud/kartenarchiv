@@ -28,7 +28,7 @@ ALLOWED = {
     "value_eur", "value_low_eur", "value_high_eur", "value_sources", "valued_at",
     "authenticity_pct", "authenticity_note", "grading_recommendation", "grading_expected_grade",
     "grading_value_after_eur", "grading_note", "outlook_5y", "outlook_10y", "outlook_20y",
-    "outlook_note", "notes",
+    "outlook_note", "notes", "todo_hinweis",
 }
 
 

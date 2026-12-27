@@ -234,3 +234,15 @@ label.pickrow .dup { flex: none; }
   align-items: center; justify-content: center; padding: 20px; color: #fff; }
 .cl-zoom img { max-width: 100%; max-height: 82vh; border-radius: 12px; }
 .cl-zoom p { margin: 12px 0 0; text-align: center; }
+
+.mbadge { display: inline-block; min-width: 20px; padding: 1px 6px; margin-left: 6px; border-radius: 10px; background: #e63946; color: #fff;
+  font-size: 12px; text-align: center; }
+.mbadge[hidden] { display: none; }
+.todos { display: flex; flex-direction: column; gap: 10px; }
+.todo { background: var(--card); border-radius: 12px; padding: 12px 14px; border-left: 4px solid #f4a261; }
+.todo-main { line-height: 1.4; }
+.todo-card { background: none; border: 0; padding: 0; color: inherit; font-weight: 700; text-align: left; font-size: 15px; margin-bottom: 2px; }
+.todo-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.secondary.small { padding: 6px 12px; font-size: 14px; width: auto; }
+.card-todos { margin: 0 0 12px; }
+.card-todos > b { display: block; margin: 0 2px; }
