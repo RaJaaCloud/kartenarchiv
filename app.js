@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281240";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281240";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281240";
+import { store, DEMO } from "./store.js?v=202612281309";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281309";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281309";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281240";
+export const APP_VERSION = "202612281309";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -817,12 +817,14 @@ function manualSaleRow(st) {
 
 function viewSale() {
   const stats = new Map((state.ebayStats || []).map((x) => [x.ebay_listing_id, x]));
-  const by = (st) => state.cards.filter((c) => c.sale_status === st)
-    .sort((a, b) => String(b.listed_at || b.updated_at || "").localeCompare(String(a.listed_at || a.updated_at || "")));
+  // Höchster Angebotspreis zuerst (Ralf, 28.12.); bei Auktionen zählt das aktuelle Gebot
+  const priceOf = (c) => Number(c.sale_format === "auktion" && stats.get(c.ebay_listing_id)?.current_price_eur != null
+    ? stats.get(c.ebay_listing_id).current_price_eur : c.sale_price_eur) || 0;
+  const by = (st) => state.cards.filter((c) => c.sale_status === st).sort((a, b) => priceOf(b) - priceOf(a));
   const online = by("online"), waiting = by("wird_eingestellt"), failed = by("fehler");
   const fromApp = new Set(state.cards.map((c) => c.ebay_listing_id).filter(Boolean));
   const manual = [...stats.values()].filter((x) => x.ebay_status === "Active" && !fromApp.has(x.ebay_listing_id))
-    .sort((a, b) => String(b.start_at || "").localeCompare(String(a.start_at || "")));
+    .sort((a, b) => (Number(b.current_price_eur) || 0) - (Number(a.current_price_eur) || 0));
   const sum = online.reduce((s, c) => s + (Number(c.sale_price_eur) || 0), 0)
     + manual.reduce((s, x) => s + (Number(x.current_price_eur) || 0), 0);
   const newest = [...stats.values()].map((x) => x.updated_at).sort().pop();
