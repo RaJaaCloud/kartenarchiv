@@ -5,6 +5,8 @@
   python3 -I worker/ebay.py einstellen [<id>]  diese Karten auf eBay einstellen (Sofortkauf oder Auktion)
   python3 -I worker/ebay.py probe <id>         Angebot nur als Entwurf anlegen, prüfen und wieder löschen
   python3 -I worker/ebay.py beenden            Einzelangebote beenden, bei denen in der App der Haken „Verkaufen“ entfernt wurde
+  python3 -I worker/ebay.py importieren <thema> <eBay-Nr> …  von Hand eingestellte Angebote als Karten ins Archiv
+                                               (Fotos aus dem Angebot, Status „Wird ausgewertet“, Verkauf „Online“)
   python3 -I worker/ebay.py zahlen             Aufrufe, Beobachter, Gebote und Ende aller laufenden Angebote holen (auch von Hand eingestellte)
 
 Die Schlüssel stehen geschützt in der Tabelle ebay_connection (nur service_role).
@@ -43,6 +45,8 @@ THEMES = {
                  "aspects": {"Spiel": "One Piece Card Game", "Hersteller": "Bandai"}},
     "matchattax": {"label": "Match Attax", "category": "261328",
                    "aspects": {"Sportart": "Fußball", "Hersteller": "Topps"}},
+    "toppschrome": {"label": "Topps Chrome", "category": "261328",
+                    "aspects": {"Sportart": "Fußball", "Hersteller": "Topps"}},
 }
 LANGS = {"de": "Deutsch", "en": "Englisch", "ja": "Japanisch", "zh": "Chinesisch", "fr": "Französisch",
          "it": "Italienisch", "es": "Spanisch"}
@@ -214,7 +218,7 @@ def build(c):
         aspects["Kartennummer"] = [c["card_number"]]
     if LANGS.get(c.get("language")):
         aspects["Sprache"] = [LANGS[c["language"]]]
-    if c.get("theme") == "matchattax" and club(c.get("name")):
+    if c.get("theme") in ("matchattax", "toppschrome") and club(c.get("name")):
         aspects["Mannschaft"] = [club(c["name"])]
     if c.get("year"):
         aspects["Erscheinungsjahr"] = [str(c["year"])]
@@ -384,11 +388,54 @@ def cmd_beenden():
                 continue
             if tag(x, "ListingStatus") in ("Active", None) and c.get("ebay_offer_id"):
                 ebay("POST", f"/sell/inventory/v1/offer/{c['ebay_offer_id']}/withdraw")
+            elif tag(x, "ListingStatus") == "Active":  # von Hand bei eBay eingestellt
+                call = "EndItem" if tag(x, "ListingType") == "Chinese" else "EndFixedPriceItem"
+                r = trading(call, f"<ItemID>{lid}</ItemID><EndingReason>NotAvailable</EndingReason>")
+                if tag(r, "Ack") not in ("Success", "Warning"):
+                    raise EbayError(tag(r, "LongMessage") or "Beenden abgelehnt")
             update_card(c["id"], {"sale_status": "beendet", "sale_error": None})
             print(f"beendet: {c['name']}")
         except EbayError as e:
             update_card(c["id"], {"sale_error": f"Beenden bei eBay fehlgeschlagen: {e}"[:500]})
             print(f"fehler beim Beenden: {c.get('name')}: {e}")
+
+
+ADMIN_ID = "18a320de-7d5a-43cd-ba7a-d21ecc0f0f0c"  # Ralf (rajaa@kartenarchiv.app)
+
+
+def cmd_importieren(theme, ids):
+    import uuid
+    import time
+    for lid in ids:
+        if sb("GET", f"/rest/v1/cards?select=id&ebay_listing_id=eq.{lid}"):
+            print("schon im Archiv verknüpft:", lid)
+            continue
+        x = trading("GetItem", f"<ItemID>{lid}</ItemID><DetailLevel>ReturnAll</DetailLevel>")
+        if tag(x, "Ack") not in ("Success", "Warning"):
+            print("GetItem fehlgeschlagen:", lid, tag(x, "LongMessage"))
+            continue
+        pics = re.findall(r"<PictureURL>([^<]+)</PictureURL>", x)
+        cid = str(uuid.uuid4())
+        paths = {}
+        for side, url in zip(["front", "back"], pics[:2]):
+            url = re.sub(r"s-l\d+\.", "s-l1600.", url.replace("&amp;", "&"))
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+                data = r.read()
+            path = f"{cid}/{side}-{int(time.time())}.jpg"
+            up = urllib.request.Request(f"{SB}/storage/v1/object/karten/{path}", data=data, method="POST",
+                                        headers={"apikey": SB_KEY, "Content-Type": "image/jpeg"})
+            urllib.request.urlopen(up, timeout=60).read()
+            paths[f"{side}_path"] = path
+        title = (tag(x, "Title") or "").replace("&amp;", "&")
+        auction = tag(x, "ListingType") == "Chinese"
+        row = {"id": cid, "created_by": ADMIN_ID, "status": "neu", "theme": theme, **paths,
+               "notes": f"Aus eBay übernommen (Angebot {lid}): {title}",
+               "for_sale": True, "sale_status": "online", "sale_platform": "ebay",
+               "sale_format": "auktion" if auction else "festpreis",
+               "sale_price_eur": float(tag(x, "StartPrice") or tag(x, "CurrentPrice") or 0) or None,
+               "ebay_listing_id": lid, "listed_at": tag(x, "StartTime")}
+        sb("POST", "/rest/v1/cards", row, {"Prefer": "return=minimal"})
+        print("importiert:", lid, title, f"({len(paths)} Fotos)")
 
 
 CARD_CATEGORIES = {"183454", "183455", "261328", "183050", "261329", "2536"}  # Sammelkarten
@@ -447,8 +494,9 @@ def cmd_zahlen():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("offen", "einstellen", "probe", "zahlen", "beenden"):
+    if not a or a[0] not in ("offen", "einstellen", "probe", "zahlen", "beenden", "importieren"):
         print(__doc__)
         sys.exit(1)
     {"offen": lambda: cmd_offen(), "einstellen": lambda: cmd_einstellen(a[1] if len(a) > 1 else None),
-     "probe": lambda: cmd_probe(a[1]), "zahlen": lambda: cmd_zahlen(), "beenden": lambda: cmd_beenden()}[a[0]]()
+     "probe": lambda: cmd_probe(a[1]), "zahlen": lambda: cmd_zahlen(), "beenden": lambda: cmd_beenden(),
+     "importieren": lambda: cmd_importieren(a[1], a[2:])}[a[0]]()

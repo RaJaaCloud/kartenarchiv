@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281209";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281209";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281209";
+import { store, DEMO } from "./store.js?v=202612281236";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281236";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281236";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281209";
+export const APP_VERSION = "202612281236";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -26,8 +26,10 @@ const THEMES = [
   { id: "pokemon", label: "Pokémon", icon: "⚡" },
   { id: "onepiece", label: "One Piece", icon: "🏴‍☠️" },
   { id: "matchattax", label: "Match Attax", icon: "⚽" },
+  { id: "toppschrome", label: "Topps Chrome", icon: "✨" },
 ];
-const THEME_ORDER = { pokemon: 0, onepiece: 1, matchattax: 2 };
+const THEME_ORDER = { pokemon: 0, onepiece: 1, matchattax: 2, toppschrome: 3 };
+const FOOTBALL = ["matchattax", "toppschrome"]; // Fußballkarten: Verein in Klammern, Saison über den Jahreswechsel
 const ORIGINS = [
   { id: "keine_angabe", label: "Keine Angabe" },
   { id: "tausch", label: "Tausch" },
@@ -946,7 +948,7 @@ const listingOf = (c) => c.listing_id ? state.listings?.find((l) => l.id === c.l
 // Match Attax: Verein steht in Klammern hinter dem Namen; sonst gruppieren wir nach Set.
 const clubOf = (c) => String(c.name ?? "").match(/\(([^()]+)\)\s*$/)?.[1] ?? null;
 // Saison: Match Attax läuft über den Jahreswechsel (2025 -> 2025/26), sonst das Jahr.
-const seasonOf = (c) => c.year ? (c.theme === "matchattax" ? `${c.year}/${String((c.year + 1) % 100).padStart(2, "0")}` : String(c.year)) : null;
+const seasonOf = (c) => c.year ? (FOOTBALL.includes(c.theme) ? `${c.year}/${String((c.year + 1) % 100).padStart(2, "0")}` : String(c.year)) : null;
 // Set mit Saison, außer sie steht schon im Namen ("Match Attax 2025/26").
 function setLabel(c) {
   const name = c.set_name || "Set unbekannt";
