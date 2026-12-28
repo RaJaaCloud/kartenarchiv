@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281312";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281312";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281312";
+import { store, DEMO } from "./store.js?v=202612281320";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281320";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281320";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281312";
+export const APP_VERSION = "202612281320";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -832,41 +832,58 @@ function viewSale() {
   // Höchster Angebotspreis zuerst (Ralf, 28.12.); bei Auktionen zählt das aktuelle Gebot
   const priceOf = (c) => Number(c.sale_format === "auktion" && stats.get(c.ebay_listing_id)?.current_price_eur != null
     ? stats.get(c.ebay_listing_id).current_price_eur : c.sale_price_eur) || 0;
-  const by = (st) => state.cards.filter((c) => c.sale_status === st && inTheme("saleFilter")(c)).sort((a, b) => priceOf(b) - priceOf(a));
-  const online = by("online"), waiting = by("wird_eingestellt"), failed = by("fehler");
-  const marked = by("vorgemerkt"), ended = by("beendet");
-  const sold = state.cards.filter((c) => c.sale_status === "verkauft" && inTheme("saleFilter")(c))
-    .sort((a, b) => String(b.sold_at || "").localeCompare(String(a.sold_at || "")));
   const fromApp = new Set(state.cards.map((c) => c.ebay_listing_id).filter(Boolean));
-  // Von Hand eingestellte Angebote ohne Karte im Archiv haben kein Thema: nur unter „Alle“
-  const manual = [...stats.values()].filter((x) => x.ebay_status === "Active" && !fromApp.has(x.ebay_listing_id)
-      && (!state.saleFilter || state.saleFilter === "alle"))
-    .sort((a, b) => (Number(b.current_price_eur) || 0) - (Number(a.current_price_eur) || 0));
-  const sum = online.reduce((s, c) => s + (Number(c.sale_price_eur) || 0), 0)
-    + manual.reduce((s, x) => s + (Number(x.current_price_eur) || 0), 0);
   const newest = [...stats.values()].map((x) => x.updated_at).sort().pop();
+  const statsEl = h("div", { class: "stats" });
+  const listEl = h("div");
   const section = (title, list) => list.length
     ? [h("h3", { class: "sect" }, `${title} (${list.length})`), ...list.map((c) => saleRow(c, stats.get(c.ebay_listing_id)))] : [];
-  $view.append(h("h2", { class: "page" }, "🏷️ Verkauf"),
-    h("div", { class: "stats" },
+
+  const render = () => {
+    // Suche wie im Archiv; von Hand eingestellte Angebote werden über ihren Titel gefunden
+    const words = norm(state.saleSearch || "").split(" ").filter(Boolean);
+    const ok = (c) => inTheme("saleFilter")(c) && matchesSearch(c, words);
+    const by = (st) => state.cards.filter((c) => c.sale_status === st && ok(c)).sort((a, b) => priceOf(b) - priceOf(a));
+    const online = by("online"), waiting = by("wird_eingestellt"), failed = by("fehler");
+    const marked = by("vorgemerkt"), ended = by("beendet");
+    const sold = state.cards.filter((c) => c.sale_status === "verkauft" && ok(c))
+      .sort((a, b) => String(b.sold_at || "").localeCompare(String(a.sold_at || "")));
+    // Von Hand eingestellte Angebote ohne Karte im Archiv haben kein Thema: nur unter „Alle“
+    const manual = [...stats.values()].filter((x) => x.ebay_status === "Active" && !fromApp.has(x.ebay_listing_id)
+        && (!state.saleFilter || state.saleFilter === "alle") && words.every((w) => norm(x.title || "").includes(w)))
+      .sort((a, b) => (Number(b.current_price_eur) || 0) - (Number(a.current_price_eur) || 0));
+    const sum = online.reduce((s, c) => s + priceOf(c), 0) + manual.reduce((s, x) => s + (Number(x.current_price_eur) || 0), 0);
+    statsEl.replaceChildren(
       h("div", {}, h("b", {}, online.length + manual.length), h("span", {}, "Online")),
       h("div", {}, h("b", {}, waiting.length), h("span", {}, "Warten")),
-      h("div", {}, h("b", {}, euro(sum)), h("span", {}, "Angebotswert"))),
+      h("div", {}, h("b", {}, euro(sum)), h("span", {}, "Angebotswert")));
+    const any = online.length + waiting.length + failed.length + manual.length + marked.length + sold.length + ended.length;
+    listEl.replaceChildren(
+      ...section("Fehler", failed),
+      ...section("Wird eingestellt", waiting),
+      ...section("Online", online),
+      ...(manual.length ? [h("h3", { class: "sect" }, `Von Hand bei eBay eingestellt (${manual.length})`),
+        h("p", { class: "hint" }, "Diese Angebote hast Du direkt bei eBay eingestellt. Sie stehen hier nur zur Übersicht."),
+        ...manual.map(manualSaleRow)] : []),
+      ...section("Vorgemerkt, noch nicht eingestellt", marked),
+      ...section("Verkauft", sold),
+      ...section("Beendet", ended),
+      any ? h("span") : h("p", { class: "empty" }, words.length ? "Nichts gefunden."
+        : "Noch nichts eingestellt. Karte öffnen → Bearbeiten → Verkaufen."));
+  };
+
+  $view.append(h("h2", { class: "page" }, "🏷️ Verkauf"),
+    statsEl,
     themeFilter("saleFilter", () => go("verkauf")),
+    h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Verein, Nummer …", value: state.saleSearch || "",
+      enterkeyhint: "search", autocomplete: "off", autocorrect: "off", spellcheck: "false",
+      oninput: (e) => { state.saleSearch = e.target.value; render(); },
+      onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } }),
     h("p", { class: "hint" }, newest
       ? `Aufrufe, Beobachter und Gebote kommen stündlich von eBay (Stand: ${dateDe(newest, true)} Uhr).`
       : "Aufrufe, Beobachter und Gebote kommen stündlich von eBay."),
-    ...section("Fehler", failed),
-    ...section("Wird eingestellt", waiting),
-    ...section("Online", online),
-    ...(manual.length ? [h("h3", { class: "sect" }, `Von Hand bei eBay eingestellt (${manual.length})`),
-      h("p", { class: "hint" }, "Diese Angebote hast Du direkt bei eBay eingestellt. Sie stehen hier nur zur Übersicht."),
-      ...manual.map(manualSaleRow)] : []),
-    ...section("Vorgemerkt, noch nicht eingestellt", marked),
-    ...section("Verkauft", sold),
-    ...section("Beendet", ended),
-    online.length + waiting.length + failed.length + manual.length + marked.length + sold.length + ended.length ? h("span")
-      : h("p", { class: "empty" }, "Noch nichts eingestellt. Karte öffnen → Bearbeiten → Verkaufen."));
+    listEl);
+  render();
 }
 
 // ------------------------------------------------------------------
