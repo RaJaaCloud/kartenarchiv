@@ -48,7 +48,10 @@ LANGS = {"de": "Deutsch", "en": "Englisch", "ja": "Japanisch", "zh": "Chinesisch
 CONDITION_IDS = [("mint", "400010"), ("near mint", "400010"), ("excellent", "400015"),
                  ("light played", "400016"), ("good", "400016"), ("played", "400017"), ("poor", "400017")]
 CONDITION_TEXT = {"400010": "Nahezu neuwertig oder besser", "400015": "Leicht bespielt (Exzellent)",
-                  "400016": "Gebraucht (Sehr gut)", "400017": "Stark bespielt"}
+                  "400016": "Gebraucht (Sehr gut)", "400017": "Stark bespielt",
+                  "400011": "Exzellent", "400012": "Sehr gut", "400013": "Minderwertig"}
+# Sportkarten (Match Attax, Kategorie 261328) haben andere Werte für dieselben Stufen
+SPORT_CONDITION = {"400010": "400010", "400015": "400011", "400016": "400012", "400017": "400013"}
 
 
 class EbayError(Exception):
@@ -190,6 +193,8 @@ def build(c):
     if not imgs:
         raise EbayError("Foto fehlt.")
     cond = condition_id(c)
+    if theme["category"] == "261328":
+        cond = SPORT_CONDITION[cond]
     aspects = {k: [v] for k, v in theme["aspects"].items()}
     if c.get("name"):
         aspects["Kartenname"] = [c["name"]]
