@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612280830";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612280830";
-import { createTrade, conditionRank } from "./tausch.js?v=202612280830";
+import { store, DEMO } from "./store.js?v=202612280944";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612280944";
+import { createTrade, conditionRank } from "./tausch.js?v=202612280944";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612280830";
+export const APP_VERSION = "202612280944";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -918,9 +918,12 @@ async function finishEbayConnect() {
   toast("Verbinde mit eBay …", 2000);
   try {
     await store.ebayExchange(p.code, p.state);
+    localStorage.removeItem("ebay-letzter-fehler");
     toast("✅ Mit eBay verbunden.", 4000);
   } catch (err) {
     console.error(err);
+    const msg = `${new Date().toLocaleString("de-DE")}: ${err.message || err}`;
+    localStorage.setItem("ebay-letzter-fehler", msg);
     toast("eBay-Verbindung fehlgeschlagen: " + (err.message || err), 7000);
   }
   go("angebote");
@@ -958,6 +961,7 @@ function ebayBox() {
     } }, st.connected ? "Neu mit eBay verbinden" : "Mit eBay verbinden");
     box.append(...[form, connect,
       st.last_error ? h("p", { class: "error" }, st.last_error) : null,
+      !st.connected && localStorage.getItem("ebay-letzter-fehler") ? h("p", { class: "error" }, "Letzter Versuch: " + localStorage.getItem("ebay-letzter-fehler")) : null,
       h("p", { class: "hint" }, `Weiterleitung nach der Zustimmung (im Portal als „Auth Accepted URL“): ${EBAY_ACCEPT_URL}`)].filter(Boolean));
   })().catch((err) => console.error(err));
   return box;
