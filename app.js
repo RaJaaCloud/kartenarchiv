@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281142";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281142";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281142";
+import { store, DEMO } from "./store.js?v=202612281156";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281156";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281156";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281142";
+export const APP_VERSION = "202612281156";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -206,7 +206,7 @@ function photoPath(c, side) {
 const state = { cards: [], listings: [], tab: "archiv", filter: "alle", series: "", search: "" };
 
 async function refresh() {
-  [state.cards, state.listings] = await Promise.all([store.listCards(), store.listListings()]);
+  [state.cards, state.listings, state.ebayStats] = await Promise.all([store.listCards(), store.listListings(), store.listEbayStats()]);
   updateTodoBadge();
 }
 
@@ -215,7 +215,7 @@ function go(tab, arg) {
   state.arg = arg;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, karte: viewCard, changelog: viewChangelog, todo: viewTodo, angebote: viewListings };
+  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, karte: viewCard, changelog: viewChangelog, todo: viewTodo, angebote: viewListings, verkauf: viewSale };
   $view.replaceChildren();
   views[tab](arg);
 }
@@ -677,6 +677,12 @@ async function viewCard(id) {
     // Ein genaues Datum bestimmt auch das Kaufjahr
     if (fields.purchase_date) fields.purchase_year = parseInt(fields.purchase_date.slice(0, 4), 10);
     if (isAdmin && form.querySelector("[name=for_sale]")) Object.assign(fields, saleFields(c, form, fields));
+    if (isAdmin && fields.sale_status === "vorgemerkt" && !c.listing_id && (fields.sale_platform ?? c.sale_platform ?? "ebay") === "ebay") {
+      if (!(fields.sale_price_eur >= 1)) toast("Für eBay bitte einen Preis ab 1,00 € eintragen.", 4000);
+      else if (confirm(`Jetzt bei eBay einstellen? Die Karte geht zur nächsten vollen Stunde für ${euro(fields.sale_price_eur)} online.`)) {
+        fields.sale_status = "wird_eingestellt";
+      }
+    }
     if (fields.card_number && (fields.number_sort == null || fields.card_number !== c.card_number)) {
       fields.number_sort = numberSort(fields.card_number);
     }
@@ -751,6 +757,63 @@ async function viewCard(id) {
     h("div", { class: "photos" }, photo("Vorderseite", "front"), photo("Rückseite", "back"),
       c.pack_path ? photo("Pack / Display", "pack") : null, c.receipt_path ? photo("Kassenbon", "receipt") : null),
     summary, form].filter(Boolean));
+}
+
+// ------------------------------------------------------------------
+// Verkauf: alles, was auf eBay eingestellt ist oder gerade eingestellt wird
+// ------------------------------------------------------------------
+const dateDe = (v, time) => v ? new Date(v).toLocaleString("de-DE", time
+  ? { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }
+  : { day: "2-digit", month: "2-digit", year: "numeric" }) : "–";
+
+function saleRow(c, st) {
+  const img = h("img", { class: "thumb", alt: "", loading: "lazy" });
+  setImg(img, photoPath(c, "front"), true);
+  const auction = c.sale_format === "auktion";
+  const line2 = [c.listed_at ? `Eingestellt am ${dateDe(c.listed_at)}` : null,
+    auction ? "Auktion" : "Sofortkauf"].filter(Boolean).join(" · ");
+  const chips = [];
+  if (c.sale_status === "online" && st) {
+    if (st.views != null) chips.push(`👁 ${st.views} Aufrufe`);
+    chips.push(`★ ${st.watchers ?? 0} Beobachter`);
+    if (auction) chips.push(`🔨 ${st.bids ?? 0} Gebote`, `Ende ${dateDe(st.end_at, true)}`);
+  }
+  const price = auction && st?.current_price_eur != null ? st.current_price_eur : c.sale_price_eur;
+  return h("div", { class: "salerow" },
+    h("button", { class: "row", onclick: () => go("karte", c.id) },
+      h("span", { class: "cardframe thumbframe" }, img),
+      h("div", { class: "row-main" },
+        h("div", { class: "row-title" }, c.name || "Karte"),
+        h("div", { class: "row-sub" }, line2),
+        h("div", { class: "chips" }, ...chips.map((t) => h("span", { class: "chip" }, t)),
+          c.sale_status === "fehler" && c.sale_error ? h("span", { class: "chip st-frage" }, c.sale_error) : null)),
+      h("div", { class: "row-right" }, h("div", { class: "value" }, euro(price)))),
+    c.ebay_listing_id ? h("a", { class: "salelink", href: `https://www.ebay.de/itm/${encodeURIComponent(c.ebay_listing_id)}`,
+      target: "_blank", rel: "noopener" }, "Auf eBay ansehen ↗") : null);
+}
+
+function viewSale() {
+  const stats = new Map((state.ebayStats || []).map((x) => [x.ebay_listing_id, x]));
+  const by = (st) => state.cards.filter((c) => c.sale_status === st)
+    .sort((a, b) => String(b.listed_at || b.updated_at || "").localeCompare(String(a.listed_at || a.updated_at || "")));
+  const online = by("online"), waiting = by("wird_eingestellt"), failed = by("fehler");
+  const sum = online.reduce((s, c) => s + (Number(c.sale_price_eur) || 0), 0);
+  const newest = [...stats.values()].map((x) => x.updated_at).sort().pop();
+  const section = (title, list) => list.length
+    ? [h("h3", { class: "sect" }, `${title} (${list.length})`), ...list.map((c) => saleRow(c, stats.get(c.ebay_listing_id)))] : [];
+  $view.append(h("h2", { class: "page" }, "🏷️ Verkauf"),
+    h("div", { class: "stats" },
+      h("div", {}, h("b", {}, online.length), h("span", {}, "Online")),
+      h("div", {}, h("b", {}, waiting.length), h("span", {}, "Warten")),
+      h("div", {}, h("b", {}, euro(sum)), h("span", {}, "Angebotswert"))),
+    h("p", { class: "hint" }, newest
+      ? `Aufrufe, Beobachter und Gebote kommen stündlich von eBay (Stand: ${dateDe(newest, true)} Uhr).`
+      : "Aufrufe, Beobachter und Gebote kommen stündlich von eBay."),
+    ...section("Fehler", failed),
+    ...section("Wird eingestellt", waiting),
+    ...section("Online", online),
+    online.length + waiting.length + failed.length ? h("span")
+      : h("p", { class: "empty" }, "Noch nichts eingestellt. Karte öffnen → Bearbeiten → Verkaufen."));
 }
 
 // ------------------------------------------------------------------

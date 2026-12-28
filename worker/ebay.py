@@ -4,6 +4,7 @@
   python3 -I worker/ebay.py offen              Karten mit Status „Wird eingestellt“ anzeigen
   python3 -I worker/ebay.py einstellen [<id>]  diese Karten auf eBay einstellen (Sofortkauf oder Auktion)
   python3 -I worker/ebay.py probe <id>         Angebot nur als Entwurf anlegen, prüfen und wieder löschen
+  python3 -I worker/ebay.py zahlen             Aufrufe, Beobachter, Gebote und Ende laufender Angebote holen
 
 Die Schlüssel stehen geschützt in der Tabelle ebay_connection (nur service_role).
 In der Cloud-Umgebung setzt der Netzwerk-Proxy den Supabase-Header "apikey" automatisch.
@@ -81,11 +82,13 @@ def sb(method, path, body=None, extra=None):
     return http(method, SB + path, body, {"apikey": SB_KEY, "Content-Type": "application/json", **(extra or {})})
 
 
+ANALYTICS = "https://api.ebay.com/oauth/api_scope/sell.analytics.readonly"
 _token = None
+has_analytics = False
 
 
 def token():
-    global _token
+    global _token, has_analytics
     if _token:
         return _token
     rows = sb("GET", "/rest/v1/ebay_connection?id=eq.1&select=client_id,client_secret,refresh_token")
@@ -93,9 +96,15 @@ def token():
         raise EbayError("Die App ist noch nicht mit eBay verbunden.")
     c = rows[0]
     basic = base64.b64encode(f"{c['client_id']}:{c['client_secret']}".encode()).decode()
-    t = http("POST", EBAY + "/identity/v1/oauth2/token",
-             {"grant_type": "refresh_token", "refresh_token": c["refresh_token"], "scope": SCOPES},
-             {"Authorization": "Basic " + basic, "Content-Type": "application/x-www-form-urlencoded"}, form=True)
+    def get(scopes):
+        return http("POST", EBAY + "/identity/v1/oauth2/token",
+                    {"grant_type": "refresh_token", "refresh_token": c["refresh_token"], "scope": scopes},
+                    {"Authorization": "Basic " + basic, "Content-Type": "application/x-www-form-urlencoded"}, form=True)
+    try:  # Aufrufzahlen gibt es erst nach erneutem Verbinden (005_ebay_zahlen.sql)
+        t = get(SCOPES + " " + ANALYTICS)
+        has_analytics = True
+    except EbayError:
+        t = get(SCOPES)
     _token = t["access_token"]
     return _token
 
@@ -312,10 +321,80 @@ def cmd_probe(card_id):
         sb("DELETE", "/storage/v1/object/ebay", {"prefixes": paths})  # Probe-Kopien wieder entfernen
 
 
+def trading(call, inner):
+    x = (f'<?xml version="1.0" encoding="utf-8"?><{call}Request xmlns="urn:ebay:apis:eBLBaseComponents">'
+         f'{inner}</{call}Request>')
+    r = urllib.request.Request(EBAY + "/ws/api.dll", data=x.encode(), method="POST", headers={
+        "X-EBAY-API-IAF-TOKEN": token(), "X-EBAY-API-SITEID": "77", "X-EBAY-API-COMPATIBILITY-LEVEL": "1349",
+        "X-EBAY-API-CALL-NAME": call, "Content-Type": "text/xml"})
+    with urllib.request.urlopen(r, timeout=60) as resp:
+        return resp.read().decode()
+
+
+def tag(xml, name):
+    m = re.search(f"<{name}[^>]*>([^<]*)</{name}>", xml)
+    return m.group(1) if m else None
+
+
+def views_of(ids):
+    """Aufrufe je Angebot seit dem Einstellen (Analytics API, nur mit Lesezugriff)."""
+    if not ids or not has_analytics:
+        return {}
+    import datetime
+    today = datetime.date.today()
+    start = today - datetime.timedelta(days=89)
+    out = {}
+    for i in range(0, len(ids), 200):
+        part = ids[i:i + 200]
+        f = (f"marketplace_ids:{{{MARKET}}},date_range:[{start:%Y%m%d}..{today:%Y%m%d}],"
+             f"listing_ids:{{{'|'.join(part)}}}")
+        try:
+            r = ebay("GET", "/sell/analytics/v1/traffic_report?dimension=LISTING&metric=LISTING_VIEWS_TOTAL&filter="
+                     + urllib.parse.quote(f))
+        except EbayError as e:
+            print("Aufrufe nicht verfügbar:", e)
+            return out
+        for rec in r.get("records", []):
+            lid = rec["dimensionValues"][0]["value"]
+            v = rec["metricValues"][0].get("value")
+            out[lid] = int(v) if v is not None else None
+    return out
+
+
+def cmd_zahlen():
+    cards = sb("GET", "/rest/v1/cards?select=id,name,ebay_listing_id&ebay_listing_id=not.is.null&sale_status=eq.online")
+    ids = [c["ebay_listing_id"] for c in cards]
+    views = views_of(ids)
+    rows = []
+    for lid in ids:
+        x = trading("GetItem", f"<ItemID>{lid}</ItemID><IncludeWatchCount>true</IncludeWatchCount>"
+                    "<OutputSelector>WatchCount</OutputSelector><OutputSelector>SellingStatus</OutputSelector>"
+                    "<OutputSelector>ListingDetails</OutputSelector><OutputSelector>ListingType</OutputSelector>")
+        if tag(x, "Ack") not in ("Success", "Warning"):
+            print("GetItem fehlgeschlagen:", lid, tag(x, "LongMessage"))
+            continue
+        auction = tag(x, "ListingType") == "Chinese"
+        rows.append({"ebay_listing_id": lid, "views": views.get(lid, 0) if has_analytics else None,
+                     "watchers": int(tag(x, "WatchCount") or 0), "bids": int(tag(x, "BidCount") or 0) if auction else None,
+                     "current_price_eur": float(tag(x, "CurrentPrice") or 0) or None,
+                     "end_at": tag(x, "EndTime") if auction else None, "ebay_status": tag(x, "ListingStatus"),
+                     "updated_at": "now()"})
+    if rows:
+        try:
+            sb("POST", "/rest/v1/ebay_stats?on_conflict=ebay_listing_id", rows,
+               {"Prefer": "resolution=merge-duplicates,return=minimal"})
+        except EbayError as e:
+            if "PGRST205" in str(e):
+                print("Tabelle ebay_stats fehlt noch (supabase/005_ebay_zahlen.sql).")
+                return
+            raise
+    print(f"{len(rows)} Angebote aktualisiert" + ("" if has_analytics else " (ohne Aufrufe: bitte neu mit eBay verbinden)"))
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("offen", "einstellen", "probe"):
+    if not a or a[0] not in ("offen", "einstellen", "probe", "zahlen"):
         print(__doc__)
         sys.exit(1)
     {"offen": lambda: cmd_offen(), "einstellen": lambda: cmd_einstellen(a[1] if len(a) > 1 else None),
-     "probe": lambda: cmd_probe(a[1])}[a[0]]()
+     "probe": lambda: cmd_probe(a[1]), "zahlen": lambda: cmd_zahlen()}[a[0]]()
