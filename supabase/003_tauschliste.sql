@@ -79,7 +79,7 @@ create policy "tauschfotos löschen" on storage.objects
 -- Die geteilte Liste. Das ist der einzige Zugang ohne Login. Zurück kommen nur
 -- die unten aufgezählten Felder, und nur mit gültigem, eingeschaltetem Link.
 -- Die Regeln, welche Karten angeboten werden, müssen zu tradeOffers() in
--- tausch.js passen.
+-- tausch.js passen. Aktuelle Fassung der Funktion: 006_tausch_verkauf.sql.
 -- ---------------------------------------------------------------
 create or replace function public.tauschliste(link text) returns jsonb
 language sql stable security definer set search_path = '' as $$

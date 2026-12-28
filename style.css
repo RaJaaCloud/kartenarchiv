@@ -164,6 +164,8 @@ label.check input { width: auto; transform: scale(1.3); }
 .linkrow .linkbtn { color: var(--ink); }
 .small { flex: none; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 600; }
 .trade-row.off { opacity: .6; }
+.offer.off > * { opacity: .55; }
+.offer.off img { filter: grayscale(1); }
 .trade-row:active { transform: none; }
 .imglink, .plain { border: 0; background: none; padding: 0; text-align: left; }
 .row-right .small { margin-top: 4px; }

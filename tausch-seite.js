@@ -1,6 +1,6 @@
 // Öffentliche Tauschliste (ohne Login). Fragt nur die Datenbankfunktion tauschliste() ab.
 // Der Schlüssel steht hinter dem # im Link und wird deshalb nicht an den Webserver geschickt.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=202612280830";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=202612281209";
 
 const THEMES = [["pokemon", "⚡ Pokémon"], ["onepiece", "🏴‍☠️ One Piece"], ["matchattax", "⚽ Match Attax"]];
 const LANGS = { de: "Deutsch", en: "Englisch", ja: "Japanisch", zh: "Chinesisch", fr: "Französisch", it: "Italienisch", es: "Spanisch", andere: "Andere Sprache" };
@@ -26,11 +26,12 @@ function offer(c) {
     pic = el("button", { type: "button", className: "imgbtn cardframe", onclick: () => { box.querySelector("img").src = url; box.hidden = false; } },
       el("img", { src: url, alt: c.name || "Karte", loading: "lazy" }));
   }
-  return el("article", { className: "offer" }, pic,
+  return el("article", { className: `offer${c.for_sale ? " off" : ""}` }, pic,
     el("b", {}, c.name || `Nr. ${c.card_number}`),
     el("small", {}, details(c)),
     el("small", {}, [LANGS[c.language], c.condition && `Zustand: ${c.condition}`].filter(Boolean).join(" · ")),
-    c.count > 1 ? el("span", { className: "chip" }, `${c.count}× da`) : null);
+    c.for_sale ? el("span", { className: "chip" }, `${c.count > 1 ? `${c.count}× ` : ""}Steht zum Verkauf`)
+      : c.count > 1 ? el("span", { className: "chip" }, `${c.count}× da`) : null);
 }
 
 function wish(w) {
@@ -60,12 +61,13 @@ async function load() {
     return message("Die Tauschliste lädt gerade nicht. Bitte versuch es später noch einmal.");
   }
   if (!data) return message("Dieser Link ist nicht mehr gültig. Bitte frag nach einem neuen.");
-  const offers = data.bieten.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || (a.number_sort ?? 99999) - (b.number_sort ?? 99999) ||
+  // Karten im Verkauf stehen grau dabei, zählen aber nicht als Angebot
+  const all = [...data.bieten, ...(data.verkauf ?? []).map((c) => ({ ...c, for_sale: true }))].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999) || (a.number_sort ?? 99999) - (b.number_sort ?? 99999) ||
     String(a.name ?? "").localeCompare(String(b.name ?? ""), "de"));
   view.replaceChildren(
     el("p", { className: "hint" }, "Etwas dabei? Dann melde Dich bei der Person, von der Du den Link hast."),
-    el("section", { className: "group" }, el("h2", {}, "🎁 Wir bieten", el("small", {}, countLabel(offers.reduce((s, c) => s + c.count, 0)))),
-      ...(offers.length ? byTheme(offers, offer, "offers") : [el("p", { className: "empty" }, "Gerade ist nichts zum Tauschen da.")])),
+    el("section", { className: "group" }, el("h2", {}, "🎁 Wir bieten", el("small", {}, countLabel(data.bieten.reduce((s, c) => s + c.count, 0)))),
+      ...(all.length ? byTheme(all, offer, "offers") : [el("p", { className: "empty" }, "Gerade ist nichts zum Tauschen da.")])),
     el("section", { className: "group" }, el("h2", {}, "🔍 Wir suchen", el("small", {}, countLabel(data.suchen.length))),
       ...(data.suchen.length ? byTheme(data.suchen, wish, "") : [el("p", { className: "empty" }, "Gerade steht nichts auf der Wunschliste.")])));
 }

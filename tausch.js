@@ -9,22 +9,40 @@ export const conditionRank = (c) => {
   return i < 0 ? 99 : i;
 };
 
-// Welche Karten sind zum Tauschen übrig? Das am besten erhaltene Exemplar bleibt in
-// der Sammlung, Exemplare im Verkauf zählen nicht mit.
-// Muss zur Funktion tauschliste() in supabase/003_tauschliste.sql passen.
-export function tradeOffers(cards, dupKey) {
+// Exemplare im Verkauf, vom Vormerken bis zum laufenden Angebot
+const forSale = (c) => !!c.sale_status && !["beendet", "verkauft"].includes(c.sale_status);
+
+// Bestimmte Karten nach gleicher Karte gruppiert, bestes Exemplar zuerst, ohne verkaufte
+function cardGroups(cards, dupKey) {
   const groups = new Map();
   for (const c of cards) {
     const key = dupKey(c);
-    if (!key || c.status !== "bewertet" || (c.sale_status && c.sale_status !== "beendet")) continue;
+    if (!key || c.status !== "bewertet" || c.sale_status === "verkauft") continue;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
   }
-  return [...groups.values()].filter((g) => g.length > 1).map((g) => {
-    const sorted = [...g].sort((a, b) => conditionRank(a) - conditionRank(b) ||
-      String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)));
-    return { all: g, copies: sorted.slice(1), card: sorted[1], hidden: g.some((c) => c.trade_hidden) };
-  });
+  return [...groups.values()].filter((g) => g.length > 1).map((g) =>
+    [...g].sort((a, b) => conditionRank(a) - conditionRank(b) ||
+      String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id))));
+}
+
+// Welche Karten sind zum Tauschen übrig? Das am besten erhaltene Exemplar bleibt in
+// der Sammlung, Exemplare im Verkauf werden nicht angeboten.
+// Muss zur Funktion tauschliste() in supabase/006_tausch_verkauf.sql passen.
+export function tradeOffers(cards, dupKey) {
+  return cardGroups(cards, dupKey).map((all) => {
+    const copies = all.filter((c) => !forSale(c)).slice(1);
+    return { all, copies, card: copies[0], hidden: all.some((c) => c.trade_hidden) };
+  }).filter((o) => o.copies.length);
+}
+
+// Doppelte, die gerade zum Verkauf stehen: nur zur Ansicht, nicht zum Tauschen.
+// Gleiche Regel wie in tauschliste(), siehe oben.
+export function tradeForSale(cards, dupKey) {
+  return cardGroups(cards, dupKey).map((all) => {
+    const copies = all.filter(forSale);
+    return { all, copies, card: copies[0], hidden: all.some((c) => c.trade_hidden) };
+  }).filter((o) => o.copies.length);
 }
 
 // Vergleicht zwei Seiten eines Tauschs (Werte in EUR, null = unbekannt).
@@ -93,6 +111,7 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
   // Angefangener Tausch; bleibt beim Wechsel zwischen den Ansichten erhalten
   const deal = { give: [], get: [] };
   const offers = () => tradeOffers(state.cards, dupKey);
+  const sales = () => tradeForSale(state.cards, dupKey);
   const isAdmin = () => store.user?.role === "admin";
   const describe = (c) => [c.set_name, c.card_number && `Nr. ${c.card_number}`, c.variant, c.year].filter(Boolean).join(" · ");
   const countLabel = (n) => (n === 1 ? "1 Karte" : `${n} Karten`);
@@ -115,7 +134,7 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
   // Fotokopien für den Link auf den aktuellen Stand bringen (nur Admin, läuft im Hintergrund)
   async function syncPhotos() {
     if (!isAdmin()) return;
-    const cards = offers().filter((o) => !o.hidden).map((o) => o.card);
+    const cards = [...offers(), ...sales()].filter((o) => !o.hidden).map((o) => o.card);
     await store.syncTradePhotos(cards);
   }
 
@@ -162,7 +181,7 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
   // ---------------------------------------------------------------- Wir bieten
   // Gruppen anbieten oder behalten; gilt immer für alle Exemplare einer Karte
   async function setOffered(groups, offered) {
-    const ids = groups.flatMap((o) => o.all).filter((c) => !!c.trade_hidden === offered).map((c) => c.id);
+    const ids = [...new Set(groups.flatMap((o) => o.all))].filter((c) => !!c.trade_hidden === offered).map((c) => c.id);
     try {
       // In Portionen, damit die Anfrage bei vielen Karten nicht zu lang wird
       for (let i = 0; i < ids.length; i += 100) await store.updateCards(ids.slice(i, i + 100), { trade_hidden: !offered });
@@ -176,7 +195,7 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
     const n = list.filter((o) => !o.hidden).length;
     const box = h("input", { type: "checkbox", checked: n === list.length, onchange: () => {
       box.disabled = true;
-      return setOffered(list, box.checked);
+      return setOffered([...list, ...sales()], box.checked);
     } });
     box.indeterminate = n > 0 && n < list.length;
     return h("label", { class: "check offer-all" }, box,
@@ -196,6 +215,17 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
         e.currentTarget.disabled = true;
         return setOffered([o], o.hidden);
       } }, o.hidden ? "Anbieten" : "Behalten"));
+  }
+
+  // Karte im Verkauf: ausgegraut und ohne Knopf, damit niemand sie zum Tausch zusagt
+  function saleRow(o) {
+    const c = o.card;
+    return h("div", { class: "row trade-row off" },
+      h("button", { class: "imglink", "aria-label": `${c.name} öffnen`, onclick: () => go("karte", c.id) }, thumb(c)),
+      h("div", { class: "row-main" },
+        h("div", { class: "row-title" }, c.name || `Nr. ${c.card_number}`),
+        h("div", { class: "row-sub" }, `${icon(c)} ${describe(c)}`),
+        h("div", { class: "chips" }, h("span", { class: "chip" }, `${o.copies.length > 1 ? `${o.copies.length}× ` : ""}Steht zum Verkauf`))));
   }
 
   // ---------------------------------------------------------------- Wir suchen
@@ -306,13 +336,17 @@ export function createTrade({ h, store, state, THEMES, LANGS, themeOf, euro, num
   async function viewList(root) {
     const list = sortCards(offers().map((o) => o.card)).map((c) => offers().find((o) => o.card === c));
     const active = list.filter((o) => !o.hidden);
+    const onSale = sales();
+    // Verkaufskarten stehen in derselben Reihenfolge direkt bei den Tauschkarten
+    const rows = new Map([...list.map((o) => [o.card, offerRow(o)]), ...onSale.map((o) => [o.card, saleRow(o)])]);
     const linkSlot = h("div");
     const adSlot = h("div");
     const wishSlot = h("div");
     root.append(linkSlot,
       h("div", { class: "group" }, h("h2", {}, "🎁 Wir bieten", h("small", {}, countLabel(active.reduce((s, o) => s + o.copies.length, 0))))),
-      h("p", { class: "hint" }, "Kommt automatisch aus dem Archiv. Euer schönstes Exemplar bleibt immer bei euch. Karten im Verkauf fehlen hier."),
-      ...(list.length ? [offerAllBox(list), ...list.map(offerRow)] : [h("p", { class: "empty" }, "Noch keine Karten zum Tauschen übrig.")]),
+      h("p", { class: "hint" }, "Kommt automatisch aus dem Archiv. Euer schönstes Exemplar bleibt immer bei euch. Karten im Verkauf sind grau und gerade nicht zum Tauschen da."),
+      list.length ? offerAllBox(list) : "",
+      ...(rows.size ? sortCards([...rows.keys()]).map((c) => rows.get(c)) : [h("p", { class: "empty" }, "Noch keine Karten zum Tauschen übrig.")]),
       wishSlot, adSlot);
 
     async function wishes() {

@@ -2,10 +2,15 @@
   {
     "datum": "2026-12-28",
     "punkte": [
+      "Tauschliste: Doppelte Karten, die gerade verkauft werden, verschwinden nicht mehr. Sie stehen jetzt grau mit dem Vermerk „Steht zum Verkauf“ in der Liste, auch hinter dem geteilten Link. Tauschen kann man sie so lange nicht.",
       "Unter „Angebote zusammenstellen“ gibt es oben den Bereich „eBay-Verbindung“. Dort trägst Du einmal die Schlüssel aus dem eBay-Entwicklerportal ein und verbindest die App mit Deinem eBay-Konto.",
       "Unter „Doppelt“ stehen nur noch die überzähligen Karten. Das beste Exemplar jeder Karte bleibt in Eurer Sammlung und wird nicht mitgezählt. Oben siehst Du Anzahl und Wert der übrigen Karten und kannst sie durchsuchen."
     ],
     "bilder": [
+      {
+        "datei": "tausch-verkauf.jpg",
+        "text": "Karte im Verkauf in der Tauschliste"
+      },
       {
         "datei": "ebay-verbindung.jpg",
         "text": "eBay-Verbindung einrichten"
