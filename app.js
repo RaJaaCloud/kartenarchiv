@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281310";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281310";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281310";
+import { store, DEMO } from "./store.js?v=202612281312";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281312";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281312";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281310";
+export const APP_VERSION = "202612281312";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -425,10 +425,20 @@ function viewArchive() {
 // ------------------------------------------------------------------
 // Rangliste
 // ------------------------------------------------------------------
+// Themenfilter wie im Archiv für Top, Doppelt und Verkauf (Ralf, 28.12.); jede Ansicht merkt sich ihre Wahl
+function themeFilter(key, rerender) {
+  const cur = state[key] || "alle";
+  return h("div", { class: "filters" }, ...[["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label])].map(([id, label]) =>
+    h("button", { class: cur === id ? "on" : "", onclick: () => { state[key] = id; rerender(); } }, label)));
+}
+const inTheme = (key) => (c) => !state[key] || state[key] === "alle" || c.theme === state[key];
+
 function viewTop() {
   const counts = dupCounts(state.cards);
-  const ranked = state.cards.filter((c) => c.value_eur != null && owned(c)).sort((a, b) => b.value_eur - a.value_eur).slice(0, 100);
+  const ranked = state.cards.filter((c) => c.value_eur != null && owned(c) && inTheme("topFilter")(c))
+    .sort((a, b) => b.value_eur - a.value_eur).slice(0, 100);
   $view.append(h("h2", { class: "page" }, "🏆 Die wertvollsten Karten"),
+    themeFilter("topFilter", () => go("top")),
     h("div", {}, ranked.length ? ranked.map((c, i) => cardRow(c, { counts, rank: i + 1 }))
       : h("p", { class: "empty" }, "Sobald Karten bewertet sind, erscheinen sie hier.")));
 }
@@ -446,7 +456,7 @@ function viewDuplicates(part = "doppelte") {
   if (part === "hilfe") return trade.viewHelper(root);
 
   // Nur die überzähligen Exemplare; das beste jeder Karte bleibt in der Sammlung
-  const groups = extraGroups(state.cards)
+  const groups = extraGroups(state.cards).filter((g) => inTheme("dupFilter")(g.keep))
     .sort((x, y) => y.extras.length - x.extras.length || (y.keep.value_eur ?? 0) - (x.keep.value_eur ?? 0));
   const all = groups.flatMap((g) => g.extras);
   const total = all.reduce((s, c) => s + (Number(c.value_eur) || 0), 0);
@@ -461,6 +471,7 @@ function viewDuplicates(part = "doppelte") {
     h("div", { class: "stats two" },
       h("div", {}, h("b", {}, all.length), h("span", {}, "Karten übrig")),
       h("div", {}, h("b", {}, euro(total)), h("span", {}, "Gesamtwert"))),
+    themeFilter("dupFilter", () => go("doppelt")),
     h("input", { type: "search", class: "search", placeholder: "Suchen: Name, Verein, Nummer …", value: state.dupSearch || "",
       enterkeyhint: "search", autocomplete: "off", autocorrect: "off", spellcheck: "false",
       oninput: (e) => { state.dupSearch = e.target.value; render(); },
@@ -821,13 +832,15 @@ function viewSale() {
   // Höchster Angebotspreis zuerst (Ralf, 28.12.); bei Auktionen zählt das aktuelle Gebot
   const priceOf = (c) => Number(c.sale_format === "auktion" && stats.get(c.ebay_listing_id)?.current_price_eur != null
     ? stats.get(c.ebay_listing_id).current_price_eur : c.sale_price_eur) || 0;
-  const by = (st) => state.cards.filter((c) => c.sale_status === st).sort((a, b) => priceOf(b) - priceOf(a));
+  const by = (st) => state.cards.filter((c) => c.sale_status === st && inTheme("saleFilter")(c)).sort((a, b) => priceOf(b) - priceOf(a));
   const online = by("online"), waiting = by("wird_eingestellt"), failed = by("fehler");
   const marked = by("vorgemerkt"), ended = by("beendet");
-  const sold = state.cards.filter((c) => c.sale_status === "verkauft")
+  const sold = state.cards.filter((c) => c.sale_status === "verkauft" && inTheme("saleFilter")(c))
     .sort((a, b) => String(b.sold_at || "").localeCompare(String(a.sold_at || "")));
   const fromApp = new Set(state.cards.map((c) => c.ebay_listing_id).filter(Boolean));
-  const manual = [...stats.values()].filter((x) => x.ebay_status === "Active" && !fromApp.has(x.ebay_listing_id))
+  // Von Hand eingestellte Angebote ohne Karte im Archiv haben kein Thema: nur unter „Alle“
+  const manual = [...stats.values()].filter((x) => x.ebay_status === "Active" && !fromApp.has(x.ebay_listing_id)
+      && (!state.saleFilter || state.saleFilter === "alle"))
     .sort((a, b) => (Number(b.current_price_eur) || 0) - (Number(a.current_price_eur) || 0));
   const sum = online.reduce((s, c) => s + (Number(c.sale_price_eur) || 0), 0)
     + manual.reduce((s, x) => s + (Number(x.current_price_eur) || 0), 0);
@@ -839,6 +852,7 @@ function viewSale() {
       h("div", {}, h("b", {}, online.length + manual.length), h("span", {}, "Online")),
       h("div", {}, h("b", {}, waiting.length), h("span", {}, "Warten")),
       h("div", {}, h("b", {}, euro(sum)), h("span", {}, "Angebotswert"))),
+    themeFilter("saleFilter", () => go("verkauf")),
     h("p", { class: "hint" }, newest
       ? `Aufrufe, Beobachter und Gebote kommen stündlich von eBay (Stand: ${dateDe(newest, true)} Uhr).`
       : "Aufrufe, Beobachter und Gebote kommen stündlich von eBay."),
