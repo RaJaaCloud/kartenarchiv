@@ -27,7 +27,8 @@ Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschni
 
 ## Ablauf pro Karte
 1. Fotos laden (Vorder- und Rückseite, ggf. Pack und Kassenbon) aus dem Bucket `karten`.
-2. **Bestimmen:** Thema (wird beim Anlegen nicht mehr abgefragt, also immer selbst setzen; bei Zweifel Rückfrage) (pokemon / onepiece / matchattax), Name, Set, Set-Kürzel, Kartennummer wie
+2. **Bestimmen:** Thema (wird beim Anlegen nicht mehr abgefragt, also immer selbst setzen; bei Zweifel Rückfrage) (pokemon / onepiece / matchattax / toppschrome; Topps Chrome ist eine eigene Sammelserie ohne Spielwerte,
+   glänzend, Varianten wie Refractor/X-Fractor oft nummeriert z. B. 12/99; Name wie bei Match Attax mit Verein in Klammern), Name, Set, Set-Kürzel, Kartennummer wie
    aufgedruckt, Jahr, Seltenheit, Variante (Holo, Reverse Holo, Full Art, Alt Art, Parallel,
    Limited Edition, Crystal, Gold …), Sprache, Zustand (aus den Fotos geschätzt).
    - Sprache: de, en, ja, zh (Chinesisch), fr, it, es oder andere. Chinesische Karten immer `zh`.
