@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612280944";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612280944";
-import { createTrade, conditionRank } from "./tausch.js?v=202612280944";
+import { store, DEMO } from "./store.js?v=202612281142";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281142";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281142";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612280944";
+export const APP_VERSION = "202612281142";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -780,10 +780,13 @@ function saleFieldset(c, isAdmin, inp, sel) {
   const extra = c.sale_status && c.sale_status !== "vorgemerkt";
   const l = listingOf(c);
   const single = !c.listing_id;
+  const minHint = single ? h("p", { class: "hint" }, "Einzelkarten kosten auf eBay mindestens 1,00 €. Günstigere Karten lieber ins Aussuch-Angebot oder ein Paket.") : null;
   const hasBestOffer = "best_offer" in c;
   return h("fieldset", {}, h("legend", {}, "🏷️ Verkauf"),
     h("label", { class: "check" }, box, "Verkaufen"),
-    locked ? h("p", { class: "hint" }, "Das Angebot läuft gerade. Zum Zurückziehen bitte erst auf eBay beenden.") : null,
+    locked ? h("p", { class: "hint" }, c.sale_status === "wird_eingestellt"
+      ? "Die Karte wird beim nächsten Lauf (zur vollen Stunde) auf eBay eingestellt."
+      : "Das Angebot läuft gerade. Zum Zurückziehen bitte erst auf eBay beenden.") : null,
     l ? h("div", { class: "inlisting" },
       h("p", {}, h("b", {}, LISTING_KIND[l.kind] + ": "), l.title),
       h("button", { type: "button", class: "secondary", onclick: () => go("angebote", l.id) }, "Angebot öffnen")) : null,
@@ -791,6 +794,7 @@ function saleFieldset(c, isAdmin, inp, sel) {
     h("div", { class: "two" },
       l?.kind === "paket" ? h("span") : h("label", {}, l ? "Preis in diesem Angebot €" : "Verkaufspreis €", price),
       single ? sel("Format", "sale_format", SALE_FORMATS, false) : h("span")),
+    minHint,
     single && hasBestOffer ? h("div", { class: "two" },
       h("label", { class: "check" }, h("input", { type: "checkbox", name: "best_offer", checked: c.best_offer }), "Preisvorschlag erlauben"),
       inp("Vorschläge unter € ablehnen", "best_offer_min_eur", { decimal: true })) : null,
