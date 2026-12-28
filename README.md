@@ -20,7 +20,7 @@ Läuft im Handy-Browser und lässt sich zum Startbildschirm hinzufügen.
 - Angebotsarten: Einzelkarte (Sofortkauf oder Auktion, optional Preisvorschlag mit Mindestgrenze), Aussuch-Angebot (eBay-Varianten, max. 250 Karten, Preis je Karte) und Themen-/Vereinspaket (Gesamtpreis, Sofortkauf oder Auktion, optional Preisvorschlag). Eine Karte steckt höchstens in einem Angebot.
 
 ## Einrichtung
-1. Supabase-Projekt anlegen (Region Frankfurt), `supabase/schema.sql` danach `supabase/002_verkauf.sql` und `supabase/003_tauschliste.sql`, `supabase/003_angebote.sql` und `supabase/004_ebay.sql` im SQL Editor ausführen. Für eBay außerdem die Edge-Funktion `supabase/functions/ebay-token` anlegen (Dashboard → Edge Functions → Via Editor).
+1. Supabase-Projekt anlegen (Region Frankfurt), `supabase/schema.sql` danach `supabase/002_verkauf.sql` und `supabase/003_tauschliste.sql`, `supabase/003_angebote.sql` und `supabase/004_ebay.sql` im SQL Editor ausführen. Für eBay außerdem die Edge-Funktionen `supabase/functions/ebay-token` und `supabase/functions/ebay-deletion` anlegen (Dashboard → Edge Functions → Via Editor; bei ebay-deletion „Verify JWT“ aus und Secret `EBAY_VERIFICATION_TOKEN` setzen).
 2. Unter Authentication: E-Mail-Bestätigung ausschalten, Registrierung (Sign ups) ausschalten.
 3. Nutzer anlegen (Authentication → Add user, „Auto confirm“): E-Mail `<spitzname>@kartenarchiv.app`, Passwort = 6-stellige PIN.
    Danach in `profiles` je eine Zeile mit `id`, `display_name` und `role` (`admin` oder `kind`).
