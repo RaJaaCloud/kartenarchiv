@@ -27,7 +27,8 @@ Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschni
 
 ## Ablauf pro Karte
 1. Fotos laden (Vorder- und Rückseite, ggf. Pack und Kassenbon) aus dem Bucket `karten`.
-2. **Bestimmen:** Thema (wird beim Anlegen nicht mehr abgefragt, also immer selbst setzen; bei Zweifel Rückfrage) (pokemon / onepiece / matchattax), Name, Set, Set-Kürzel, Kartennummer wie
+2. **Bestimmen:** Thema (wird beim Anlegen nicht mehr abgefragt, also immer selbst setzen; bei Zweifel Rückfrage) (pokemon / onepiece / matchattax / toppschrome; Topps Chrome ist eine eigene Sammelserie ohne Spielwerte,
+   glänzend, Varianten wie Refractor/X-Fractor oft nummeriert z. B. 12/99; Name wie bei Match Attax mit Verein in Klammern), Name, Set, Set-Kürzel, Kartennummer wie
    aufgedruckt, Jahr, Seltenheit, Variante (Holo, Reverse Holo, Full Art, Alt Art, Parallel,
    Limited Edition, Crystal, Gold …), Sprache, Zustand (aus den Fotos geschätzt).
    - Sprache: de, en, ja, zh (Chinesisch), fr, it, es oder andere. Chinesische Karten immer `zh`.
@@ -56,6 +57,13 @@ Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschni
    - Zukunftspotenzial 5 / 10 / 20 Jahre (Richtung und grobe Wertspanne) mit Begründung.
    Unter 1 € nur Bestimmung und Wert; Echtheit, Grading und Prognose bleiben leer.
 5. `number_sort` aus der Kartennummer setzen, `status = 'bewertet'`, `question = null`.
+
+## eBay: Karten einstellen (jeder Lauf)
+`python3 -I worker/ebay.py einstellen` stellt alle Einzelkarten mit Verkaufsstatus „Wird eingestellt“ auf eBay ein
+(Sofortkauf oder Auktion, mit Fotos) und setzt sie auf „Online“ oder bei einem Problem auf „Fehler“ mit Grund.
+Danach `python3 -I worker/ebay.py beenden` (Angebote, bei denen der Haken entfernt wurde) und
+`python3 -I worker/ebay.py zahlen` (Aufrufe, Beobachter, Gebote für das Menü „Verkauf“).
+Nichts weiter entscheiden, keine Preise ändern. Gab es Fehler, sie in der Zusammenfassung nennen.
 
 ## Danach
 Kurze Zusammenfassung per Nachricht: wie viele Karten bewertet, wie viele Rückfragen, Top-Funde.

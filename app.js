@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281209";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281209";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281209";
+import { store, DEMO } from "./store.js?v=202612281240";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281240";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281240";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281209";
+export const APP_VERSION = "202612281240";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -26,8 +26,10 @@ const THEMES = [
   { id: "pokemon", label: "Pokémon", icon: "⚡" },
   { id: "onepiece", label: "One Piece", icon: "🏴‍☠️" },
   { id: "matchattax", label: "Match Attax", icon: "⚽" },
+  { id: "toppschrome", label: "Topps Chrome", icon: "✨" },
 ];
-const THEME_ORDER = { pokemon: 0, onepiece: 1, matchattax: 2 };
+const THEME_ORDER = { pokemon: 0, onepiece: 1, matchattax: 2, toppschrome: 3 };
+const FOOTBALL = ["matchattax", "toppschrome"]; // Fußballkarten: Verein in Klammern, Saison über den Jahreswechsel
 const ORIGINS = [
   { id: "keine_angabe", label: "Keine Angabe" },
   { id: "tausch", label: "Tausch" },
@@ -206,7 +208,7 @@ function photoPath(c, side) {
 const state = { cards: [], listings: [], tab: "archiv", filter: "alle", series: "", search: "" };
 
 async function refresh() {
-  [state.cards, state.listings] = await Promise.all([store.listCards(), store.listListings()]);
+  [state.cards, state.listings, state.ebayStats] = await Promise.all([store.listCards(), store.listListings(), store.listEbayStats()]);
   updateTodoBadge();
 }
 
@@ -215,7 +217,7 @@ function go(tab, arg) {
   state.arg = arg;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, karte: viewCard, changelog: viewChangelog, todo: viewTodo, angebote: viewListings };
+  const views = { archiv: viewArchive, top: viewTop, neu: viewNew, doppelt: viewDuplicates, karte: viewCard, changelog: viewChangelog, todo: viewTodo, angebote: viewListings, verkauf: viewSale };
   $view.replaceChildren();
   views[tab](arg);
 }
@@ -677,6 +679,12 @@ async function viewCard(id) {
     // Ein genaues Datum bestimmt auch das Kaufjahr
     if (fields.purchase_date) fields.purchase_year = parseInt(fields.purchase_date.slice(0, 4), 10);
     if (isAdmin && form.querySelector("[name=for_sale]")) Object.assign(fields, saleFields(c, form, fields));
+    if (isAdmin && fields.sale_status === "vorgemerkt" && !c.listing_id && (fields.sale_platform ?? c.sale_platform ?? "ebay") === "ebay") {
+      if (!(fields.sale_price_eur >= 1)) toast("Für eBay bitte einen Preis ab 1,00 € eintragen.", 4000);
+      else if (confirm(`Jetzt bei eBay einstellen? Die Karte geht zur nächsten vollen Stunde für ${euro(fields.sale_price_eur)} online.`)) {
+        fields.sale_status = "wird_eingestellt";
+      }
+    }
     if (fields.card_number && (fields.number_sort == null || fields.card_number !== c.card_number)) {
       fields.number_sort = numberSort(fields.card_number);
     }
@@ -754,6 +762,91 @@ async function viewCard(id) {
 }
 
 // ------------------------------------------------------------------
+// Verkauf: alles, was auf eBay eingestellt ist oder gerade eingestellt wird
+// ------------------------------------------------------------------
+const dateDe = (v, time) => v ? new Date(v).toLocaleString("de-DE", time
+  ? { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }
+  : { day: "2-digit", month: "2-digit", year: "numeric" }) : "–";
+
+function saleRow(c, st) {
+  const img = h("img", { class: "thumb", alt: "", loading: "lazy" });
+  setImg(img, photoPath(c, "front"), true);
+  const auction = c.sale_format === "auktion";
+  const line2 = [c.listed_at ? `Eingestellt am ${dateDe(c.listed_at)}` : null,
+    auction ? "Auktion" : "Sofortkauf"].filter(Boolean).join(" · ");
+  const chips = [];
+  if (c.sale_status === "online" && st) {
+    if (st.views != null) chips.push(`👁 ${st.views} Aufrufe`);
+    chips.push(`★ ${st.watchers ?? 0} Beobachter`);
+    if (auction) chips.push(`🔨 ${st.bids ?? 0} Gebote`, `Ende ${dateDe(st.end_at, true)}`);
+  }
+  const price = auction && st?.current_price_eur != null ? st.current_price_eur : c.sale_price_eur;
+  return h("div", { class: "salerow" },
+    h("button", { class: "row", onclick: () => go("karte", c.id) },
+      h("span", { class: "cardframe thumbframe" }, img),
+      h("div", { class: "row-main" },
+        h("div", { class: "row-title" }, c.name || "Karte"),
+        h("div", { class: "row-sub" }, line2),
+        h("div", { class: "chips" }, ...chips.map((t) => h("span", { class: "chip" }, t)),
+          c.sale_status === "online" && !c.for_sale ? h("span", { class: "chip st-frage" }, "Wird beendet") : null,
+          c.sale_error ? h("span", { class: "chip st-frage" }, c.sale_error) : null)),
+      h("div", { class: "row-right" }, h("div", { class: "value" }, euro(price)))),
+    c.ebay_listing_id ? h("a", { class: "salelink", href: `https://www.ebay.de/itm/${encodeURIComponent(c.ebay_listing_id)}`,
+      target: "_blank", rel: "noopener" }, "Auf eBay ansehen ↗") : null);
+}
+
+// Angebot, das von Hand bei eBay eingestellt wurde (nur Anzeige, keine Karte im Archiv verknüpft)
+function manualSaleRow(st) {
+  const auction = st.listing_type === "Chinese";
+  const chips = [];
+  if (st.views != null) chips.push(`👁 ${st.views} Aufrufe`);
+  chips.push(`★ ${st.watchers ?? 0} Beobachter`);
+  if (auction) chips.push(`🔨 ${st.bids ?? 0} Gebote`, `Ende ${dateDe(st.end_at, true)}`);
+  const url = `https://www.ebay.de/itm/${encodeURIComponent(st.ebay_listing_id)}`;
+  return h("div", { class: "salerow" },
+    h("a", { class: "row", href: url, target: "_blank", rel: "noopener" },
+      h("span", { class: "cardframe thumbframe" }, st.image_url && /^https:\/\//.test(st.image_url)
+        ? h("img", { class: "thumb", alt: "", loading: "lazy", src: st.image_url.replace("s-l140", "s-l300") }) : h("span")),
+      h("div", { class: "row-main" },
+        h("div", { class: "row-title" }, st.title || "eBay-Angebot"),
+        h("div", { class: "row-sub" }, [st.start_at ? `Eingestellt am ${dateDe(st.start_at)}` : null,
+          auction ? "Auktion" : "Sofortkauf"].filter(Boolean).join(" · ")),
+        h("div", { class: "chips" }, ...chips.map((t) => h("span", { class: "chip" }, t)))),
+      h("div", { class: "row-right" }, h("div", { class: "value" }, euro(st.current_price_eur)))));
+}
+
+function viewSale() {
+  const stats = new Map((state.ebayStats || []).map((x) => [x.ebay_listing_id, x]));
+  const by = (st) => state.cards.filter((c) => c.sale_status === st)
+    .sort((a, b) => String(b.listed_at || b.updated_at || "").localeCompare(String(a.listed_at || a.updated_at || "")));
+  const online = by("online"), waiting = by("wird_eingestellt"), failed = by("fehler");
+  const fromApp = new Set(state.cards.map((c) => c.ebay_listing_id).filter(Boolean));
+  const manual = [...stats.values()].filter((x) => x.ebay_status === "Active" && !fromApp.has(x.ebay_listing_id))
+    .sort((a, b) => String(b.start_at || "").localeCompare(String(a.start_at || "")));
+  const sum = online.reduce((s, c) => s + (Number(c.sale_price_eur) || 0), 0)
+    + manual.reduce((s, x) => s + (Number(x.current_price_eur) || 0), 0);
+  const newest = [...stats.values()].map((x) => x.updated_at).sort().pop();
+  const section = (title, list) => list.length
+    ? [h("h3", { class: "sect" }, `${title} (${list.length})`), ...list.map((c) => saleRow(c, stats.get(c.ebay_listing_id)))] : [];
+  $view.append(h("h2", { class: "page" }, "🏷️ Verkauf"),
+    h("div", { class: "stats" },
+      h("div", {}, h("b", {}, online.length + manual.length), h("span", {}, "Online")),
+      h("div", {}, h("b", {}, waiting.length), h("span", {}, "Warten")),
+      h("div", {}, h("b", {}, euro(sum)), h("span", {}, "Angebotswert"))),
+    h("p", { class: "hint" }, newest
+      ? `Aufrufe, Beobachter und Gebote kommen stündlich von eBay (Stand: ${dateDe(newest, true)} Uhr).`
+      : "Aufrufe, Beobachter und Gebote kommen stündlich von eBay."),
+    ...section("Fehler", failed),
+    ...section("Wird eingestellt", waiting),
+    ...section("Online", online),
+    ...(manual.length ? [h("h3", { class: "sect" }, `Von Hand bei eBay eingestellt (${manual.length})`),
+      h("p", { class: "hint" }, "Diese Angebote hast Du direkt bei eBay eingestellt. Sie stehen hier nur zur Übersicht."),
+      ...manual.map(manualSaleRow)] : []),
+    online.length + waiting.length + failed.length + manual.length ? h("span")
+      : h("p", { class: "empty" }, "Noch nichts eingestellt. Karte öffnen → Bearbeiten → Verkaufen."));
+}
+
+// ------------------------------------------------------------------
 // Verkauf (nur Admin darf ändern; die Datenbank prüft das zusätzlich)
 // ------------------------------------------------------------------
 const LOCKED_SALE = ["wird_eingestellt", "online"]; // laufendes Angebot: erst auf eBay beenden
@@ -773,17 +866,27 @@ function saleFieldset(c, isAdmin, inp, sel) {
       c.sale_price_eur != null ? h("p", {}, "Preis: ", euro(c.sale_price_eur)) : null,
       ebayLink);
   }
-  const locked = LOCKED_SALE.includes(c.sale_status);
-  const price = h("input", { name: "sale_price_eur", inputmode: "decimal", value: c.sale_price_eur ?? "", placeholder: c.value_eur != null ? `Wert: ${euro(c.value_eur)}` : "z. B. 4,99" });
+  // Einzelkarte online: Haken weg beendet das Angebot (außer Auktion mit Geboten)
+  const st = (state.ebayStats || []).find((x) => x.ebay_listing_id && x.ebay_listing_id === c.ebay_listing_id);
+  const hasBids = c.sale_format === "auktion" && (st?.bids ?? 0) > 0;
+  const endable = c.sale_status === "online" && !c.listing_id && !hasBids;
+  const locked = LOCKED_SALE.includes(c.sale_status) && !endable;
+  const price = h("input", { name: "sale_price_eur", inputmode: "decimal", value: c.sale_price_eur ?? "", disabled: LOCKED_SALE.includes(c.sale_status), placeholder: c.value_eur != null ? `Wert: ${euro(c.value_eur)}` : "z. B. 4,99" });
   const box = h("input", { type: "checkbox", name: "for_sale", checked: c.for_sale, disabled: locked,
     onchange: (e) => { if (e.target.checked && !price.value && c.value_eur != null) price.value = String(c.value_eur).replace(".", ","); } });
   const extra = c.sale_status && c.sale_status !== "vorgemerkt";
   const l = listingOf(c);
   const single = !c.listing_id;
+  const minHint = single ? h("p", { class: "hint" }, "Einzelkarten kosten auf eBay mindestens 1,00 €. Günstigere Karten lieber ins Aussuch-Angebot oder ein Paket.") : null;
   const hasBestOffer = "best_offer" in c;
   return h("fieldset", {}, h("legend", {}, "🏷️ Verkauf"),
     h("label", { class: "check" }, box, "Verkaufen"),
-    locked ? h("p", { class: "hint" }, "Das Angebot läuft gerade. Zum Zurückziehen bitte erst auf eBay beenden.") : null,
+    locked ? h("p", { class: "hint" }, c.sale_status === "wird_eingestellt"
+      ? "Die Karte wird beim nächsten Lauf (zur vollen Stunde) auf eBay eingestellt."
+      : hasBids ? "Auf die Auktion wurde schon geboten. Sie läuft bis zum Ende weiter und kann nicht zurückgezogen werden."
+      : "Das Angebot läuft gerade. Zum Zurückziehen bitte auf der Seite „Angebote zusammenstellen“ das Angebot beenden.") : null,
+    endable && !c.for_sale ? h("p", { class: "hint" }, "Das Angebot wird zur nächsten vollen Stunde bei eBay beendet. Haken wieder setzen, um es weiterlaufen zu lassen.") : null,
+    endable && c.for_sale ? h("p", { class: "hint" }, "Läuft auf eBay. Haken entfernen und speichern beendet das Angebot zur nächsten vollen Stunde.") : null,
     l ? h("div", { class: "inlisting" },
       h("p", {}, h("b", {}, LISTING_KIND[l.kind] + ": "), l.title),
       h("button", { type: "button", class: "secondary", onclick: () => go("angebote", l.id) }, "Angebot öffnen")) : null,
@@ -791,6 +894,7 @@ function saleFieldset(c, isAdmin, inp, sel) {
     h("div", { class: "two" },
       l?.kind === "paket" ? h("span") : h("label", {}, l ? "Preis in diesem Angebot €" : "Verkaufspreis €", price),
       single ? sel("Format", "sale_format", SALE_FORMATS, false) : h("span")),
+    minHint,
     single && hasBestOffer ? h("div", { class: "two" },
       h("label", { class: "check" }, h("input", { type: "checkbox", name: "best_offer", checked: c.best_offer }), "Preisvorschlag erlauben"),
       inp("Vorschläge unter € ablehnen", "best_offer_min_eur", { decimal: true })) : null,
@@ -811,6 +915,14 @@ function saleFields(c, form, fields) {
   const box = form.querySelector("[name=for_sale]");
   const forSale = box.disabled ? c.for_sale : box.checked;
   let status = fields.sale_status ?? null;
+  // Laufendes Einzelangebot: Haken weg (oder „Beendet“ gewählt) heißt „bei eBay beenden“.
+  // Die Karte bleibt „Online“, bis der stündliche Lauf das Ende bei eBay bestätigt hat.
+  if (c.sale_status === "online" && !c.listing_id && (!forSale || status === "beendet" || !status)) {
+    return { for_sale: false, sale_status: "online", sale_error: null };
+  }
+  if (c.sale_status === "online" && !c.listing_id && forSale) {
+    return { for_sale: true, sale_status: "online", sale_error: c.sale_error ?? null };
+  }
   if (forSale && (!status || (status === "beendet" && !c.for_sale))) status = "vorgemerkt";
   if (!forSale && status === "vorgemerkt") status = null;
   if (status === "verkauft" && c.sale_status !== "verkauft") out.sold_at = new Date().toISOString();
@@ -836,7 +948,7 @@ const listingOf = (c) => c.listing_id ? state.listings?.find((l) => l.id === c.l
 // Match Attax: Verein steht in Klammern hinter dem Namen; sonst gruppieren wir nach Set.
 const clubOf = (c) => String(c.name ?? "").match(/\(([^()]+)\)\s*$/)?.[1] ?? null;
 // Saison: Match Attax läuft über den Jahreswechsel (2025 -> 2025/26), sonst das Jahr.
-const seasonOf = (c) => c.year ? (c.theme === "matchattax" ? `${c.year}/${String((c.year + 1) % 100).padStart(2, "0")}` : String(c.year)) : null;
+const seasonOf = (c) => c.year ? (FOOTBALL.includes(c.theme) ? `${c.year}/${String((c.year + 1) % 100).padStart(2, "0")}` : String(c.year)) : null;
 // Set mit Saison, außer sie steht schon im Namen ("Match Attax 2025/26").
 function setLabel(c) {
   const name = c.set_name || "Set unbekannt";
@@ -918,9 +1030,12 @@ async function finishEbayConnect() {
   toast("Verbinde mit eBay …", 2000);
   try {
     await store.ebayExchange(p.code, p.state);
+    localStorage.removeItem("ebay-letzter-fehler");
     toast("✅ Mit eBay verbunden.", 4000);
   } catch (err) {
     console.error(err);
+    const msg = `${new Date().toLocaleString("de-DE")}: ${err.message || err}`;
+    localStorage.setItem("ebay-letzter-fehler", msg);
     toast("eBay-Verbindung fehlgeschlagen: " + (err.message || err), 7000);
   }
   go("angebote");
@@ -958,6 +1073,7 @@ function ebayBox() {
     } }, st.connected ? "Neu mit eBay verbinden" : "Mit eBay verbinden");
     box.append(...[form, connect,
       st.last_error ? h("p", { class: "error" }, st.last_error) : null,
+      !st.connected && localStorage.getItem("ebay-letzter-fehler") ? h("p", { class: "error" }, "Letzter Versuch: " + localStorage.getItem("ebay-letzter-fehler")) : null,
       h("p", { class: "hint" }, `Weiterleitung nach der Zustimmung (im Portal als „Auth Accepted URL“): ${EBAY_ACCEPT_URL}`)].filter(Boolean));
   })().catch((err) => console.error(err));
   return box;

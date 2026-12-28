@@ -37,7 +37,7 @@ create table if not exists public.cards (
   question text,
 
   -- Bestimmung
-  theme text check (theme in ('pokemon', 'onepiece', 'matchattax')),
+  theme text check (theme in ('pokemon', 'onepiece', 'matchattax', 'toppschrome')),
   name text,
   set_name text,
   set_code text,

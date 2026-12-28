@@ -1,5 +1,5 @@
 // Datenzugriff: Supabase (echt) oder lokaler Demo-Speicher.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612281209";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612281240";
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const BUCKET = "karten";
@@ -125,6 +125,13 @@ class SupabaseStore {
       throw new Error(msg);
     }
     if (!data?.ok) throw new Error(data?.error || "Unbekannter Fehler");
+  }
+
+  // Zahlen zu laufenden eBay-Angeboten. [] = Tabelle fehlt noch (005_ebay_zahlen.sql).
+  async listEbayStats() {
+    const { data, error } = await this.sb.from("ebay_stats").select("*");
+    if (error) { console.warn(error); return []; }
+    return data;
   }
 
   // Angebote (Aussuch-Angebot, Paket). null = Tabelle fehlt noch (003_angebote.sql).
@@ -320,6 +327,7 @@ class DemoStore {
   }
   async ebayStart() { throw new Error("Im Demo-Modus gibt es keine eBay-Verbindung."); }
   async ebayExchange() { throw new Error("Im Demo-Modus gibt es keine eBay-Verbindung."); }
+  async listEbayStats() { return JSON.parse(localStorage.getItem("demo-ebay-stats") || "[]"); }
   async saveListing(fields, id) {
     const all = this._listings();
     const now = new Date().toISOString();
