@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281156";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281156";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281156";
+import { store, DEMO } from "./store.js?v=202612281159";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281159";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281159";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281156";
+export const APP_VERSION = "202612281159";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -792,18 +792,42 @@ function saleRow(c, st) {
       target: "_blank", rel: "noopener" }, "Auf eBay ansehen ↗") : null);
 }
 
+// Angebot, das von Hand bei eBay eingestellt wurde (nur Anzeige, keine Karte im Archiv verknüpft)
+function manualSaleRow(st) {
+  const auction = st.listing_type === "Chinese";
+  const chips = [];
+  if (st.views != null) chips.push(`👁 ${st.views} Aufrufe`);
+  chips.push(`★ ${st.watchers ?? 0} Beobachter`);
+  if (auction) chips.push(`🔨 ${st.bids ?? 0} Gebote`, `Ende ${dateDe(st.end_at, true)}`);
+  const url = `https://www.ebay.de/itm/${encodeURIComponent(st.ebay_listing_id)}`;
+  return h("div", { class: "salerow" },
+    h("a", { class: "row", href: url, target: "_blank", rel: "noopener" },
+      h("span", { class: "cardframe thumbframe" }, st.image_url && /^https:\/\//.test(st.image_url)
+        ? h("img", { class: "thumb", alt: "", loading: "lazy", src: st.image_url.replace("s-l140", "s-l300") }) : h("span")),
+      h("div", { class: "row-main" },
+        h("div", { class: "row-title" }, st.title || "eBay-Angebot"),
+        h("div", { class: "row-sub" }, [st.start_at ? `Eingestellt am ${dateDe(st.start_at)}` : null,
+          auction ? "Auktion" : "Sofortkauf"].filter(Boolean).join(" · ")),
+        h("div", { class: "chips" }, ...chips.map((t) => h("span", { class: "chip" }, t)))),
+      h("div", { class: "row-right" }, h("div", { class: "value" }, euro(st.current_price_eur)))));
+}
+
 function viewSale() {
   const stats = new Map((state.ebayStats || []).map((x) => [x.ebay_listing_id, x]));
   const by = (st) => state.cards.filter((c) => c.sale_status === st)
     .sort((a, b) => String(b.listed_at || b.updated_at || "").localeCompare(String(a.listed_at || a.updated_at || "")));
   const online = by("online"), waiting = by("wird_eingestellt"), failed = by("fehler");
-  const sum = online.reduce((s, c) => s + (Number(c.sale_price_eur) || 0), 0);
+  const fromApp = new Set(state.cards.map((c) => c.ebay_listing_id).filter(Boolean));
+  const manual = [...stats.values()].filter((x) => x.ebay_status === "Active" && !fromApp.has(x.ebay_listing_id))
+    .sort((a, b) => String(b.start_at || "").localeCompare(String(a.start_at || "")));
+  const sum = online.reduce((s, c) => s + (Number(c.sale_price_eur) || 0), 0)
+    + manual.reduce((s, x) => s + (Number(x.current_price_eur) || 0), 0);
   const newest = [...stats.values()].map((x) => x.updated_at).sort().pop();
   const section = (title, list) => list.length
     ? [h("h3", { class: "sect" }, `${title} (${list.length})`), ...list.map((c) => saleRow(c, stats.get(c.ebay_listing_id)))] : [];
   $view.append(h("h2", { class: "page" }, "🏷️ Verkauf"),
     h("div", { class: "stats" },
-      h("div", {}, h("b", {}, online.length), h("span", {}, "Online")),
+      h("div", {}, h("b", {}, online.length + manual.length), h("span", {}, "Online")),
       h("div", {}, h("b", {}, waiting.length), h("span", {}, "Warten")),
       h("div", {}, h("b", {}, euro(sum)), h("span", {}, "Angebotswert"))),
     h("p", { class: "hint" }, newest
@@ -812,7 +836,10 @@ function viewSale() {
     ...section("Fehler", failed),
     ...section("Wird eingestellt", waiting),
     ...section("Online", online),
-    online.length + waiting.length + failed.length ? h("span")
+    ...(manual.length ? [h("h3", { class: "sect" }, `Von Hand bei eBay eingestellt (${manual.length})`),
+      h("p", { class: "hint" }, "Diese Angebote hast Du direkt bei eBay eingestellt. Sie stehen hier nur zur Übersicht."),
+      ...manual.map(manualSaleRow)] : []),
+    online.length + waiting.length + failed.length + manual.length ? h("span")
       : h("p", { class: "empty" }, "Noch nichts eingestellt. Karte öffnen → Bearbeiten → Verkaufen."));
 }
 

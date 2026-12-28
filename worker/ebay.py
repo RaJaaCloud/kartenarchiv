@@ -4,7 +4,7 @@
   python3 -I worker/ebay.py offen              Karten mit Status „Wird eingestellt“ anzeigen
   python3 -I worker/ebay.py einstellen [<id>]  diese Karten auf eBay einstellen (Sofortkauf oder Auktion)
   python3 -I worker/ebay.py probe <id>         Angebot nur als Entwurf anlegen, prüfen und wieder löschen
-  python3 -I worker/ebay.py zahlen             Aufrufe, Beobachter, Gebote und Ende laufender Angebote holen
+  python3 -I worker/ebay.py zahlen             Aufrufe, Beobachter, Gebote und Ende aller laufenden Angebote holen (auch von Hand eingestellte)
 
 Die Schlüssel stehen geschützt in der Tabelle ebay_connection (nur service_role).
 In der Cloud-Umgebung setzt der Netzwerk-Proxy den Supabase-Header "apikey" automatisch.
@@ -361,34 +361,58 @@ def views_of(ids):
     return out
 
 
-def cmd_zahlen():
-    cards = sb("GET", "/rest/v1/cards?select=id,name,ebay_listing_id&ebay_listing_id=not.is.null&sale_status=eq.online")
-    ids = [c["ebay_listing_id"] for c in cards]
-    views = views_of(ids)
-    rows = []
-    for lid in ids:
-        x = trading("GetItem", f"<ItemID>{lid}</ItemID><IncludeWatchCount>true</IncludeWatchCount>"
-                    "<OutputSelector>WatchCount</OutputSelector><OutputSelector>SellingStatus</OutputSelector>"
-                    "<OutputSelector>ListingDetails</OutputSelector><OutputSelector>ListingType</OutputSelector>")
+CARD_CATEGORIES = {"183454", "183455", "261328", "183050", "261329", "2536"}  # Sammelkarten
+
+
+def active_listings():
+    """Alle laufenden Angebote im eBay-Konto (auch von Hand eingestellte)."""
+    import datetime
+    out, page = [], 1
+    while True:
+        x = trading("GetMyeBaySelling", "<ActiveList><Include>true</Include><Pagination><EntriesPerPage>200</EntriesPerPage>"
+                    f"<PageNumber>{page}</PageNumber></Pagination></ActiveList><DetailLevel>ReturnAll</DetailLevel>")
         if tag(x, "Ack") not in ("Success", "Warning"):
-            print("GetItem fehlgeschlagen:", lid, tag(x, "LongMessage"))
-            continue
-        auction = tag(x, "ListingType") == "Chinese"
-        rows.append({"ebay_listing_id": lid, "views": views.get(lid, 0) if has_analytics else None,
-                     "watchers": int(tag(x, "WatchCount") or 0), "bids": int(tag(x, "BidCount") or 0) if auction else None,
-                     "current_price_eur": float(tag(x, "CurrentPrice") or 0) or None,
-                     "end_at": tag(x, "EndTime") if auction else None, "ebay_status": tag(x, "ListingStatus"),
-                     "updated_at": "now()"})
-    if rows:
-        try:
+            raise EbayError("GetMyeBaySelling: " + (tag(x, "LongMessage") or "Fehler"))
+        for it in re.findall(r"<Item>(.*?)</Item>", x, re.S):
+            cat = re.search(r"category=(\d+)", it)
+            left = re.match(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", tag(it, "TimeLeft") or "")
+            end = None
+            if left and any(left.groups()):
+                d, hh, mm, ss = (int(v or 0) for v in left.groups())
+                end = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=d, hours=hh, minutes=mm, seconds=ss)).isoformat()
+            out.append({"ebay_listing_id": tag(it, "ItemID"), "title": tag(it, "Title"), "image_url": tag(it, "GalleryURL"),
+                        "start_at": tag(it, "StartTime"), "listing_type": tag(it, "ListingType"),
+                        "category_id": cat.group(1) if cat else None, "watchers": int(tag(it, "WatchCount") or 0),
+                        "bids": int(tag(it, "BidCount") or 0) if tag(it, "ListingType") == "Chinese" else None,
+                        "current_price_eur": float(tag(it, "CurrentPrice") or 0) or None,
+                        "end_at": end if tag(it, "ListingType") == "Chinese" else None, "ebay_status": "Active"})
+        pages = int(tag(x, "TotalNumberOfPages") or 1)
+        if page >= pages:
+            return out
+        page += 1
+
+
+def cmd_zahlen():
+    rows = [r for r in active_listings() if r["category_id"] in CARD_CATEGORIES or r["category_id"] is None]
+    views = views_of([r["ebay_listing_id"] for r in rows])
+    for r in rows:
+        r["views"] = views.get(r["ebay_listing_id"], 0) if has_analytics else None
+        r["title"] = (r["title"] or "").replace("&amp;", "&")
+        r["updated_at"] = "now()"
+    try:
+        if rows:
             sb("POST", "/rest/v1/ebay_stats?on_conflict=ebay_listing_id", rows,
                {"Prefer": "resolution=merge-duplicates,return=minimal"})
-        except EbayError as e:
-            if "PGRST205" in str(e):
-                print("Tabelle ebay_stats fehlt noch (supabase/005_ebay_zahlen.sql).")
-                return
-            raise
-    print(f"{len(rows)} Angebote aktualisiert" + ("" if has_analytics else " (ohne Aufrufe: bitte neu mit eBay verbinden)"))
+        # Nicht mehr laufende Angebote als beendet markieren (Verkauf/Ende kommt in Schritt 4)
+        ids = ",".join(r["ebay_listing_id"] for r in rows) or "0"
+        sb("PATCH", f"/rest/v1/ebay_stats?ebay_status=eq.Active&ebay_listing_id=not.in.({ids})",
+           {"ebay_status": "Ended", "updated_at": "now()"}, {"Prefer": "return=minimal"})
+    except EbayError as e:
+        if "PGRST205" in str(e) or "PGRST204" in str(e):
+            print("Tabelle ebay_stats fehlt noch oder ist alt (supabase/005_ebay_zahlen.sql).")
+            return
+        raise
+    print(f"{len(rows)} laufende Angebote aktualisiert" + ("" if has_analytics else " (ohne Aufrufe: bitte neu mit eBay verbinden)"))
 
 
 if __name__ == "__main__":

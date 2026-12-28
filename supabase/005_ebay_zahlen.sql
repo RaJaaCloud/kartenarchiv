@@ -1,5 +1,5 @@
 -- Kartenarchiv: Zahlen zu laufenden eBay-Angeboten (Aufrufe, Beobachter, Gebote, Ende)
--- Einmal im Supabase SQL Editor ausführen. Schreiben darf nur der stündliche Lauf (service_role).
+-- Im Supabase SQL Editor ausführen (mehrfaches Ausführen schadet nicht). Schreiben darf nur der stündliche Lauf (service_role).
 
 create table if not exists public.ebay_stats (
   ebay_listing_id text primary key,
@@ -11,6 +11,12 @@ create table if not exists public.ebay_stats (
   ebay_status text,          -- Active, Completed, Ended …
   updated_at timestamptz not null default now()
 );
+-- Auch Angebote, die von Hand bei eBay eingestellt wurden (nur zur Anzeige im Menü „Verkauf“)
+alter table public.ebay_stats add column if not exists title text;
+alter table public.ebay_stats add column if not exists image_url text;
+alter table public.ebay_stats add column if not exists start_at timestamptz;
+alter table public.ebay_stats add column if not exists listing_type text;   -- FixedPriceItem, Chinese (Auktion)
+alter table public.ebay_stats add column if not exists category_id text;
 alter table public.ebay_stats enable row level security;
 drop policy if exists "ebay_stats lesen" on public.ebay_stats;
 create policy "ebay_stats lesen" on public.ebay_stats for select to authenticated using (true);
