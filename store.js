@@ -1,5 +1,5 @@
 // Datenzugriff: Supabase (echt) oder lokaler Demo-Speicher.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612272306";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, LOGIN_DOMAIN } from "./config.js?v=202612280830";
 
 export const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
 const BUCKET = "karten";
@@ -100,6 +100,31 @@ class SupabaseStore {
     const { data, error } = await this.sb.from("cards").update({ ...fields, ...paths }).eq("id", id).select().single();
     if (error) throw error;
     return data;
+  }
+
+  // eBay-Verbindung (004_ebay.sql + Edge-Funktion ebay-token). Geheimnisse kommen nie zurück.
+  async ebayStatus() {
+    const { data, error } = await this.sb.rpc("ebay_status");
+    if (error) return { missing: true, error: error.message };
+    return data || {};
+  }
+  async ebaySaveKeys(clientId, secret, ruName) {
+    const { error } = await this.sb.rpc("ebay_save_keys", { p_client_id: clientId, p_client_secret: secret, p_ru_name: ruName });
+    if (error) throw error;
+  }
+  async ebayStart() {
+    const { data, error } = await this.sb.rpc("ebay_start");
+    if (error) throw error;
+    return data;
+  }
+  async ebayExchange(code, state) {
+    const { data, error } = await this.sb.functions.invoke("ebay-token", { body: { code, state } });
+    if (error) {
+      let msg = error.message;
+      try { msg = (await error.context.json()).error || msg; } catch { /* Standardtext */ }
+      throw new Error(msg);
+    }
+    if (!data?.ok) throw new Error(data?.error || "Unbekannter Fehler");
   }
 
   // Angebote (Aussuch-Angebot, Paket). null = Tabelle fehlt noch (003_angebote.sql).
@@ -288,6 +313,13 @@ class DemoStore {
   async deleteCard(card) { this._save(this._all().filter((c) => c.id !== card.id)); }
   _listings() { return JSON.parse(localStorage.getItem("demo-listings") || "[]"); }
   async listListings() { return this._listings(); }
+  async ebayStatus() { return JSON.parse(localStorage.getItem("demo-ebay") || "{}"); }
+  async ebaySaveKeys(clientId, secret, ruName) {
+    const o = await this.ebayStatus();
+    localStorage.setItem("demo-ebay", JSON.stringify({ ...o, client_id: clientId || o.client_id, has_secret: !!secret || o.has_secret, ru_name: ruName || o.ru_name }));
+  }
+  async ebayStart() { throw new Error("Im Demo-Modus gibt es keine eBay-Verbindung."); }
+  async ebayExchange() { throw new Error("Im Demo-Modus gibt es keine eBay-Verbindung."); }
   async saveListing(fields, id) {
     const all = this._listings();
     const now = new Date().toISOString();

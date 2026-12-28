@@ -257,3 +257,9 @@ label.pickrow .dup { flex: none; }
 .offer-all span { display: flex; flex-direction: column; font-weight: 600; }
 .offer-all small { font-weight: 400; color: var(--muted); }
 .stats.two { grid-template-columns: repeat(2, 1fr); }
+
+/* eBay-Verbindung */
+.ebaybox { background: var(--card); border-radius: var(--radius); padding: 10px 12px; margin: 8px 0 12px; }
+.ebaybox summary { font-weight: 600; cursor: pointer; }
+.ebaybox .form { margin: 8px 0; }
+.ebaybox .hint { overflow-wrap: anywhere; }

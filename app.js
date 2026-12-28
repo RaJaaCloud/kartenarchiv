@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612272306";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612272306";
-import { createTrade, conditionRank } from "./tausch.js?v=202612272306";
+import { store, DEMO } from "./store.js?v=202612280830";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612280830";
+import { createTrade, conditionRank } from "./tausch.js?v=202612280830";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612272306";
+export const APP_VERSION = "202612280830";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -887,6 +887,7 @@ function viewListings(arg) {
   $view.append(
     h("button", { class: "link back", onclick: () => go("archiv") }, "← Zurück"),
     h("h2", { class: "page" }, "🏷️ Angebote"),
+    ebayBox(),
     h("p", { class: "hint" }, "Einzelkarten stellst du direkt an der Karte zum Verkauf. Hier fasst du mehrere Karten zusammen: als Aussuch-Angebot (Käufer wählt einzelne Karten aus einem Angebot) oder als Themen- oder Vereinspaket (alle Karten zusammen zu einem Preis)."),
     h("button", { class: "primary", onclick: () => go("angebote", "neu") }, "＋ Neues Angebot zusammenstellen"),
     ...(state.listings.length ? state.listings.map((l) => {
@@ -900,6 +901,66 @@ function viewListings(arg) {
           h("div", { class: "row-sub" }, `${LISTING_KIND[l.kind]} · ${info}`),
           h("div", { class: "chips" }, h("span", { class: `chip sale sale-${l.status}` }, LISTING_STATUS[l.status]))));
     }) : [h("p", { class: "empty" }, "Noch keine Angebote zusammengestellt.")]));
+}
+
+// ------------------------------------------------------------------
+// eBay-Verbindung (nur Admin): Schlüssel speichern, bei eBay anmelden
+// ------------------------------------------------------------------
+const EBAY_ACCEPT_URL = "https://rajaacloud.github.io/kartenarchiv/?ebay=ok";
+
+async function finishEbayConnect() {
+  const raw = sessionStorage.getItem("ebay-auth");
+  if (!raw) return;
+  sessionStorage.removeItem("ebay-auth");
+  if (store.user?.role !== "admin") return;
+  const p = JSON.parse(raw);
+  if (p.declined) { toast("Die Verbindung mit eBay wurde abgelehnt.", 4000); go("angebote"); return; }
+  toast("Verbinde mit eBay …", 2000);
+  try {
+    await store.ebayExchange(p.code, p.state);
+    toast("✅ Mit eBay verbunden.", 4000);
+  } catch (err) {
+    console.error(err);
+    toast("eBay-Verbindung fehlgeschlagen: " + (err.message || err), 7000);
+  }
+  go("angebote");
+}
+
+function ebayBox() {
+  const box = h("details", { class: "ebaybox" }, h("summary", {}, "eBay-Verbindung: wird geladen …"));
+  (async () => {
+    const st = await store.ebayStatus();
+    const summary = box.querySelector("summary");
+    if (st.missing) {
+      summary.textContent = "eBay-Verbindung: noch nicht eingerichtet";
+      box.append(h("p", { class: "hint" }, "Datenbank-Update supabase/004_ebay.sql fehlt noch."));
+      return;
+    }
+    const until = st.refresh_expires_at ? new Date(st.refresh_expires_at).toLocaleDateString("de-DE") : null;
+    summary.textContent = st.connected ? `eBay-Verbindung: ✅ verbunden${until ? ` (bis ${until})` : ""}` : "eBay-Verbindung: nicht verbunden";
+    box.open = !st.connected;
+    const id = h("input", { value: st.client_id || "", placeholder: "z. B. Name-Kartenar-PRD-…", autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+    const secret = h("input", { type: "password", placeholder: st.has_secret ? "gespeichert (leer lassen = behalten)" : "PRD-…", autocomplete: "new-password" });
+    const ru = h("input", { value: st.ru_name || "", placeholder: "z. B. Name-Name-Kartena-abcdef", autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+    const form = h("form", { class: "form", onsubmit: async (e) => {
+      e.preventDefault();
+      try { await store.ebaySaveKeys(id.value, secret.value, ru.value); toast("Gespeichert."); go("angebote"); }
+      catch (err) { toast("Fehler: " + (err.message || err)); }
+    } },
+      h("p", { class: "hint" }, "Die Werte stehen im eBay-Entwicklerportal unter Application Keys (Production). Das Client Secret wird geschützt gespeichert und hier nie wieder angezeigt."),
+      h("label", {}, "App ID (Client ID)", id),
+      h("label", {}, "Cert ID (Client Secret)", secret),
+      h("label", {}, "RuName (eBay Redirect URL name)", ru),
+      h("button", { type: "submit", class: "secondary" }, "Speichern"));
+    const connect = h("button", { type: "button", class: "primary", disabled: !(st.client_id && st.has_secret && st.ru_name), onclick: async () => {
+      try { location.href = await store.ebayStart(); }
+      catch (err) { toast("Fehler: " + (err.message || err)); }
+    } }, st.connected ? "Neu mit eBay verbinden" : "Mit eBay verbinden");
+    box.append(...[form, connect,
+      st.last_error ? h("p", { class: "error" }, st.last_error) : null,
+      h("p", { class: "hint" }, `Weiterleitung nach der Zustimmung (im Portal als „Auth Accepted URL“): ${EBAY_ACCEPT_URL}`)].filter(Boolean));
+  })().catch((err) => console.error(err));
+  return box;
 }
 
 function listingEditor(l, opts = {}) {
@@ -1123,6 +1184,7 @@ async function start() {
   updateTodoBadge();
   await refresh();
   go("archiv");
+  finishEbayConnect();
   // Fotos der geteilten Tauschliste nachziehen (z. B. für neue Doppelte)
   trade.syncPhotos().catch((err) => console.error("Tauschfotos", err));
 }
@@ -1172,6 +1234,11 @@ async function viewChangelog() {
 
 (async () => {
   document.getElementById("demo-banner").hidden = !DEMO;
+  // Rückkehr von der eBay-Zustimmungsseite: Code merken, Adresse aufräumen (vor einem möglichen Neuladen)
+  const q = new URLSearchParams(location.search);
+  if (q.has("code") && q.has("state")) sessionStorage.setItem("ebay-auth", JSON.stringify({ code: q.get("code"), state: q.get("state") }));
+  if (q.get("ebay") === "abgelehnt") sessionStorage.setItem("ebay-auth", JSON.stringify({ declined: true }));
+  if (q.has("code") || q.has("ebay")) history.replaceState(null, "", location.pathname);
   if (await checkUpdate()) return;
   try {
     const user = await store.init();
