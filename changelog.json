@@ -3,9 +3,18 @@
     "datum": "2026-12-28",
     "punkte": [
       "Unter „Angebote zusammenstellen“ gibt es oben den Bereich „eBay-Verbindung“. Dort trägst Du einmal die Schlüssel aus dem eBay-Entwicklerportal ein und verbindest die App mit Deinem eBay-Konto.",
+      "Neues Menü „Verkauf“ rechts neben „Doppelt“: Dort siehst Du alle Karten, die auf eBay sind oder gerade eingestellt werden, mit Einstelldatum, Aufrufen, Beobachtern und bei Auktionen mit Geboten und Ende. Die Zahlen kommen stündlich von eBay.",
+      "Im Menü „Verkauf“ stehen auch die Angebote, die Du direkt bei eBay eingestellt hast, mit Aufrufen, Beobachtern und Preis. Sie werden dort nur angezeigt, an den Angeboten selbst ändert sich nichts.",
+      "Läuft eine Einzelkarte auf eBay, nimmst Du sie mit dem Entfernen des Hakens „Verkaufen“ wieder aus dem Verkauf. Das Angebot wird zur nächsten vollen Stunde bei eBay beendet. Auktionen, auf die schon geboten wurde, laufen bis zum Ende weiter.",
+      "Setzt Du bei einer Karte den Haken „Verkaufen“ und speicherst, fragt die App „Jetzt bei eBay einstellen?“. Bei „OK“ geht die Karte zur nächsten vollen Stunde online, den Status musst Du nicht mehr selbst ändern.",
+      "Einzelkarten mit dem Verkaufsstatus „Wird eingestellt“ kommen jetzt automatisch zur vollen Stunde auf eBay, mit beiden Fotos und Euren Versandregeln. Danach steht die Karte auf „Online“ mit Link zum Angebot.",
       "Unter „Doppelt“ stehen nur noch die überzähligen Karten. Das beste Exemplar jeder Karte bleibt in Eurer Sammlung und wird nicht mitgezählt. Oben siehst Du Anzahl und Wert der übrigen Karten und kannst sie durchsuchen."
     ],
     "bilder": [
+      {
+        "datei": "verkauf-menue.jpg",
+        "text": "Das neue Menü „Verkauf“"
+      },
       {
         "datei": "ebay-verbindung.jpg",
         "text": "eBay-Verbindung einrichten"
