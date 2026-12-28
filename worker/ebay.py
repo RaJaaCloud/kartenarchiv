@@ -4,6 +4,7 @@
   python3 -I worker/ebay.py offen              Karten mit Status „Wird eingestellt“ anzeigen
   python3 -I worker/ebay.py einstellen [<id>]  diese Karten auf eBay einstellen (Sofortkauf oder Auktion)
   python3 -I worker/ebay.py probe <id>         Angebot nur als Entwurf anlegen, prüfen und wieder löschen
+  python3 -I worker/ebay.py beenden            Einzelangebote beenden, bei denen in der App der Haken „Verkaufen“ entfernt wurde
   python3 -I worker/ebay.py zahlen             Aufrufe, Beobachter, Gebote und Ende aller laufenden Angebote holen (auch von Hand eingestellte)
 
 Die Schlüssel stehen geschützt in der Tabelle ebay_connection (nur service_role).
@@ -361,6 +362,35 @@ def views_of(ids):
     return out
 
 
+def cmd_beenden():
+    """Haken „Verkaufen“ entfernt bei laufendem Einzelangebot -> bei eBay beenden.
+    Auktionen mit Geboten werden nicht beendet. Wurde schon verkauft, gilt der Verkauf."""
+    cards = sb("GET", "/rest/v1/cards?select=*&sale_status=eq.online&for_sale=eq.false&listing_id=is.null")
+    for c in cards:
+        lid = c.get("ebay_listing_id")
+        try:
+            x = trading("GetItem", f"<ItemID>{lid}</ItemID><OutputSelector>SellingStatus</OutputSelector>"
+                        "<OutputSelector>ListingType</OutputSelector>") if lid else ""
+            sold = int(tag(x, "QuantitySold") or 0) if x else 0
+            bids = int(tag(x, "BidCount") or 0) if x and tag(x, "ListingType") == "Chinese" else 0
+            if sold:
+                update_card(c["id"], {"sale_status": "verkauft", "for_sale": False, "sold_at": "now()",
+                                      "sold_price_eur": float(tag(x, "CurrentPrice") or 0) or None, "sale_error": None})
+                print(f"schon verkauft: {c['name']}")
+                continue
+            if bids:
+                update_card(c["id"], {"for_sale": True, "sale_error": "Nicht beendet: Auf die Auktion wurde schon geboten."})
+                print(f"nicht beendet (Gebote): {c['name']}")
+                continue
+            if tag(x, "ListingStatus") in ("Active", None) and c.get("ebay_offer_id"):
+                ebay("POST", f"/sell/inventory/v1/offer/{c['ebay_offer_id']}/withdraw")
+            update_card(c["id"], {"sale_status": "beendet", "sale_error": None})
+            print(f"beendet: {c['name']}")
+        except EbayError as e:
+            update_card(c["id"], {"sale_error": f"Beenden bei eBay fehlgeschlagen: {e}"[:500]})
+            print(f"fehler beim Beenden: {c.get('name')}: {e}")
+
+
 CARD_CATEGORIES = {"183454", "183455", "261328", "183050", "261329", "2536"}  # Sammelkarten
 
 
@@ -417,8 +447,8 @@ def cmd_zahlen():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("offen", "einstellen", "probe", "zahlen"):
+    if not a or a[0] not in ("offen", "einstellen", "probe", "zahlen", "beenden"):
         print(__doc__)
         sys.exit(1)
     {"offen": lambda: cmd_offen(), "einstellen": lambda: cmd_einstellen(a[1] if len(a) > 1 else None),
-     "probe": lambda: cmd_probe(a[1]), "zahlen": lambda: cmd_zahlen()}[a[0]]()
+     "probe": lambda: cmd_probe(a[1]), "zahlen": lambda: cmd_zahlen(), "beenden": lambda: cmd_beenden()}[a[0]]()

@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281159";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281159";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281159";
+import { store, DEMO } from "./store.js?v=202612281209";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281209";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281209";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281159";
+export const APP_VERSION = "202612281209";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -786,7 +786,8 @@ function saleRow(c, st) {
         h("div", { class: "row-title" }, c.name || "Karte"),
         h("div", { class: "row-sub" }, line2),
         h("div", { class: "chips" }, ...chips.map((t) => h("span", { class: "chip" }, t)),
-          c.sale_status === "fehler" && c.sale_error ? h("span", { class: "chip st-frage" }, c.sale_error) : null)),
+          c.sale_status === "online" && !c.for_sale ? h("span", { class: "chip st-frage" }, "Wird beendet") : null,
+          c.sale_error ? h("span", { class: "chip st-frage" }, c.sale_error) : null)),
       h("div", { class: "row-right" }, h("div", { class: "value" }, euro(price)))),
     c.ebay_listing_id ? h("a", { class: "salelink", href: `https://www.ebay.de/itm/${encodeURIComponent(c.ebay_listing_id)}`,
       target: "_blank", rel: "noopener" }, "Auf eBay ansehen ↗") : null);
@@ -863,8 +864,12 @@ function saleFieldset(c, isAdmin, inp, sel) {
       c.sale_price_eur != null ? h("p", {}, "Preis: ", euro(c.sale_price_eur)) : null,
       ebayLink);
   }
-  const locked = LOCKED_SALE.includes(c.sale_status);
-  const price = h("input", { name: "sale_price_eur", inputmode: "decimal", value: c.sale_price_eur ?? "", placeholder: c.value_eur != null ? `Wert: ${euro(c.value_eur)}` : "z. B. 4,99" });
+  // Einzelkarte online: Haken weg beendet das Angebot (außer Auktion mit Geboten)
+  const st = (state.ebayStats || []).find((x) => x.ebay_listing_id && x.ebay_listing_id === c.ebay_listing_id);
+  const hasBids = c.sale_format === "auktion" && (st?.bids ?? 0) > 0;
+  const endable = c.sale_status === "online" && !c.listing_id && !hasBids;
+  const locked = LOCKED_SALE.includes(c.sale_status) && !endable;
+  const price = h("input", { name: "sale_price_eur", inputmode: "decimal", value: c.sale_price_eur ?? "", disabled: LOCKED_SALE.includes(c.sale_status), placeholder: c.value_eur != null ? `Wert: ${euro(c.value_eur)}` : "z. B. 4,99" });
   const box = h("input", { type: "checkbox", name: "for_sale", checked: c.for_sale, disabled: locked,
     onchange: (e) => { if (e.target.checked && !price.value && c.value_eur != null) price.value = String(c.value_eur).replace(".", ","); } });
   const extra = c.sale_status && c.sale_status !== "vorgemerkt";
@@ -876,7 +881,10 @@ function saleFieldset(c, isAdmin, inp, sel) {
     h("label", { class: "check" }, box, "Verkaufen"),
     locked ? h("p", { class: "hint" }, c.sale_status === "wird_eingestellt"
       ? "Die Karte wird beim nächsten Lauf (zur vollen Stunde) auf eBay eingestellt."
-      : "Das Angebot läuft gerade. Zum Zurückziehen bitte erst auf eBay beenden.") : null,
+      : hasBids ? "Auf die Auktion wurde schon geboten. Sie läuft bis zum Ende weiter und kann nicht zurückgezogen werden."
+      : "Das Angebot läuft gerade. Zum Zurückziehen bitte auf der Seite „Angebote zusammenstellen“ das Angebot beenden.") : null,
+    endable && !c.for_sale ? h("p", { class: "hint" }, "Das Angebot wird zur nächsten vollen Stunde bei eBay beendet. Haken wieder setzen, um es weiterlaufen zu lassen.") : null,
+    endable && c.for_sale ? h("p", { class: "hint" }, "Läuft auf eBay. Haken entfernen und speichern beendet das Angebot zur nächsten vollen Stunde.") : null,
     l ? h("div", { class: "inlisting" },
       h("p", {}, h("b", {}, LISTING_KIND[l.kind] + ": "), l.title),
       h("button", { type: "button", class: "secondary", onclick: () => go("angebote", l.id) }, "Angebot öffnen")) : null,
@@ -905,6 +913,14 @@ function saleFields(c, form, fields) {
   const box = form.querySelector("[name=for_sale]");
   const forSale = box.disabled ? c.for_sale : box.checked;
   let status = fields.sale_status ?? null;
+  // Laufendes Einzelangebot: Haken weg (oder „Beendet“ gewählt) heißt „bei eBay beenden“.
+  // Die Karte bleibt „Online“, bis der stündliche Lauf das Ende bei eBay bestätigt hat.
+  if (c.sale_status === "online" && !c.listing_id && (!forSale || status === "beendet" || !status)) {
+    return { for_sale: false, sale_status: "online", sale_error: null };
+  }
+  if (c.sale_status === "online" && !c.listing_id && forSale) {
+    return { for_sale: true, sale_status: "online", sale_error: c.sale_error ?? null };
+  }
   if (forSale && (!status || (status === "beendet" && !c.for_sale))) status = "vorgemerkt";
   if (!forSale && status === "vorgemerkt") status = null;
   if (status === "verkauft" && c.sale_status !== "verkauft") out.sold_at = new Date().toISOString();
