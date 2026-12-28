@@ -1,9 +1,9 @@
-import { store, DEMO } from "./store.js?v=202612281309";
-import { norm, matchCards, recognize } from "./ocr.js?v=202612281309";
-import { createTrade, conditionRank } from "./tausch.js?v=202612281309";
+import { store, DEMO } from "./store.js?v=202612281310";
+import { norm, matchCards, recognize } from "./ocr.js?v=202612281310";
+import { createTrade, conditionRank } from "./tausch.js?v=202612281310";
 
 // Wird von tools/version.sh gesetzt. Gibt es eine neuere Fassung, lädt die App sie selbst.
-export const APP_VERSION = "202612281309";
+export const APP_VERSION = "202612281310";
 async function checkUpdate() {
   try {
     const r = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
@@ -330,9 +330,9 @@ function viewArchive() {
   const render = () => {
     // Jedes Suchwort muss irgendwo vorkommen; Groß/klein und Akzente egal (Gimenez = Giménez)
     const words = norm(state.search).split(" ").filter(Boolean);
+    if (state.filter === "verkauf") state.filter = "alle"; // Filter entfernt (Ralf, 28.12.), steht jetzt im Menü „Verkauf“
     let cards = state.cards.filter((c) =>
-      (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme) ||
-        (state.filter === "verkauf" && c.sale_status)) &&
+      (state.filter === "alle" || c.theme === state.filter || (state.filter === "offen" && !c.theme)) &&
       (!state.series || (seriesOf(c) ?? NO_SERIES) === state.series) &&
       matchesSearch(c, words));
     cards = sortCards(cards);
@@ -395,7 +395,7 @@ function viewArchive() {
     seriesSel.hidden = !options.length;
   };
 
-  const filters = [["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label]), ["verkauf", "🏷️ Verkauf"]];
+  const filters = [["alle", "Alle"], ...THEMES.map((t) => [t.id, t.label])];
   $view.append(
     h("div", { class: "stats" },
       h("div", {}, h("b", {}, state.cards.filter(owned).length), h("span", {}, "Karten")),
@@ -772,7 +772,8 @@ function saleRow(c, st) {
   const img = h("img", { class: "thumb", alt: "", loading: "lazy" });
   setImg(img, photoPath(c, "front"), true);
   const auction = c.sale_format === "auktion";
-  const line2 = [c.listed_at ? `Eingestellt am ${dateDe(c.listed_at)}` : null,
+  const line2 = [c.sale_status === "verkauft" ? `Verkauft am ${dateDe(c.sold_at)}${c.sold_price_eur != null ? ` für ${euro(c.sold_price_eur)}` : ""}` : null,
+    c.listed_at ? `Eingestellt am ${dateDe(c.listed_at)}` : null,
     auction ? "Auktion" : "Sofortkauf"].filter(Boolean).join(" · ");
   const chips = [];
   if (c.sale_status === "online" && st) {
@@ -822,6 +823,9 @@ function viewSale() {
     ? stats.get(c.ebay_listing_id).current_price_eur : c.sale_price_eur) || 0;
   const by = (st) => state.cards.filter((c) => c.sale_status === st).sort((a, b) => priceOf(b) - priceOf(a));
   const online = by("online"), waiting = by("wird_eingestellt"), failed = by("fehler");
+  const marked = by("vorgemerkt"), ended = by("beendet");
+  const sold = state.cards.filter((c) => c.sale_status === "verkauft")
+    .sort((a, b) => String(b.sold_at || "").localeCompare(String(a.sold_at || "")));
   const fromApp = new Set(state.cards.map((c) => c.ebay_listing_id).filter(Boolean));
   const manual = [...stats.values()].filter((x) => x.ebay_status === "Active" && !fromApp.has(x.ebay_listing_id))
     .sort((a, b) => (Number(b.current_price_eur) || 0) - (Number(a.current_price_eur) || 0));
@@ -844,7 +848,10 @@ function viewSale() {
     ...(manual.length ? [h("h3", { class: "sect" }, `Von Hand bei eBay eingestellt (${manual.length})`),
       h("p", { class: "hint" }, "Diese Angebote hast Du direkt bei eBay eingestellt. Sie stehen hier nur zur Übersicht."),
       ...manual.map(manualSaleRow)] : []),
-    online.length + waiting.length + failed.length + manual.length ? h("span")
+    ...section("Vorgemerkt, noch nicht eingestellt", marked),
+    ...section("Verkauft", sold),
+    ...section("Beendet", ended),
+    online.length + waiting.length + failed.length + manual.length + marked.length + sold.length + ended.length ? h("span")
       : h("p", { class: "empty" }, "Noch nichts eingestellt. Karte öffnen → Bearbeiten → Verkaufen."));
 }
 
