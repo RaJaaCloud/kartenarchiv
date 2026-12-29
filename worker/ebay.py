@@ -346,7 +346,9 @@ def views_of(ids):
     if not ids or not has_analytics:
         return {}
     import datetime
-    today = datetime.date.today()
+    import zoneinfo
+    # eBay rechnet in US-Westküstenzeit: bis 9 Uhr deutscher Zeit ist „heute“ dort noch Zukunft
+    today = datetime.datetime.now(zoneinfo.ZoneInfo("America/Los_Angeles")).date()
     start = today - datetime.timedelta(days=89)
     out = {}
     for i in range(0, len(ids), 200):
@@ -358,7 +360,7 @@ def views_of(ids):
                      + urllib.parse.quote(f))
         except EbayError as e:
             print("Aufrufe nicht verfügbar:", e)
-            return out
+            return None
         for rec in r.get("records", []):
             lid = rec["dimensionValues"][0]["value"]
             v = rec["metricValues"][0].get("value")
@@ -473,7 +475,8 @@ def cmd_zahlen():
     rows = [r for r in active_listings() if r["category_id"] in CARD_CATEGORIES or r["category_id"] is None]
     views = views_of([r["ebay_listing_id"] for r in rows])
     for r in rows:
-        r["views"] = views.get(r["ebay_listing_id"], 0) if has_analytics else None
+        if views is not None:  # bei einem Fehler die zuletzt gespeicherten Aufrufe behalten
+            r["views"] = views.get(r["ebay_listing_id"], 0) if has_analytics else None
         r["title"] = (r["title"] or "").replace("&amp;", "&")
         r["updated_at"] = "now()"
     try:
