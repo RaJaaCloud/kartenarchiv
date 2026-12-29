@@ -62,7 +62,7 @@ Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschni
 `python3 -I worker/ebay.py einstellen` stellt alle Einzelkarten mit Verkaufsstatus „Wird eingestellt“ auf eBay ein
 (Sofortkauf oder Auktion, mit Fotos) und setzt sie auf „Online“ oder bei einem Problem auf „Fehler“ mit Grund.
 Danach `python3 -I worker/ebay.py beenden` (Angebote, bei denen der Haken entfernt wurde) und
-`python3 -I worker/ebay.py zahlen` (Aufrufe, Beobachter, Gebote für das Menü „Verkauf“).
+`python3 -I worker/ebay.py zahlen` (Aufrufe, Beobachter, Gebote für das Menü „Verkauf“; übernimmt auch bei eBay geänderte Preise).
 Nichts weiter entscheiden, keine Preise ändern. Gab es Fehler, sie in der Zusammenfassung nennen.
 
 ## Danach

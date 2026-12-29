@@ -8,6 +8,7 @@
   python3 -I worker/ebay.py importieren <thema> <eBay-Nr> …  von Hand eingestellte Angebote als Karten ins Archiv
                                                (Fotos aus dem Angebot, Status „Wird ausgewertet“, Verkauf „Online“)
   python3 -I worker/ebay.py zahlen             Aufrufe, Beobachter, Gebote und Ende aller laufenden Angebote holen (auch von Hand eingestellte)
+                                               und bei eBay geänderte Preise in die App übernehmen
 
 Die Schlüssel stehen geschützt in der Tabelle ebay_connection (nur service_role).
 In der Cloud-Umgebung setzt der Netzwerk-Proxy den Supabase-Header "apikey" automatisch.
@@ -471,6 +472,23 @@ def active_listings():
         page += 1
 
 
+def preise_uebernehmen(rows):
+    """Preis bei eBay geändert? Dann in der App übernehmen (nur Einzelkarten mit Sofortkauf).
+
+    eBay gilt: Der Preis in der App wird überschrieben, bei eBay ändert sich nichts."""
+    prices = {r["ebay_listing_id"]: r["current_price_eur"] for r in rows
+              if r["listing_type"] != "Chinese" and r["current_price_eur"]}
+    cards = sb("GET", "/rest/v1/cards?select=id,name,sale_price_eur,ebay_listing_id&sale_status=eq.online"
+                      "&sale_format=eq.festpreis&listing_id=is.null&ebay_listing_id=not.is.null")
+    for c in cards:
+        new, old = prices.get(c["ebay_listing_id"]), c.get("sale_price_eur")
+        if new is None or (old is not None and abs(float(old) - new) < 0.005):
+            continue
+        sb("PATCH", f"/rest/v1/cards?id=eq.{c['id']}&sale_status=eq.online&ebay_listing_id=eq.{c['ebay_listing_id']}",
+           {"sale_price_eur": new}, {"Prefer": "return=minimal"})
+        print(f"Preis übernommen: {c['name']}: {old} -> {new} EUR")
+
+
 def cmd_zahlen():
     rows = [r for r in active_listings() if r["category_id"] in CARD_CATEGORIES or r["category_id"] is None]
     views = views_of([r["ebay_listing_id"] for r in rows])
@@ -492,6 +510,7 @@ def cmd_zahlen():
             print("Tabelle ebay_stats fehlt noch oder ist alt (supabase/005_ebay_zahlen.sql).")
             return
         raise
+    preise_uebernehmen(rows)
     print(f"{len(rows)} laufende Angebote aktualisiert" + ("" if has_analytics else " (ohne Aufrufe: bitte neu mit eBay verbinden)"))
 
 
