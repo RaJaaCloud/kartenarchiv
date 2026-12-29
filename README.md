@@ -6,6 +6,8 @@ Läuft im Handy-Browser und lässt sich zum Startbildschirm hinzufügen.
 - **App:** statische Seite (`index.html`, `app.js`, `store.js`, `style.css`), gehostet auf GitHub Pages.
 - **Daten und Fotos:** Supabase (Postgres + Storage), Schema in `supabase/schema.sql`.
 - **Auswertung:** ein geplanter Claude-Lauf bestimmt und bewertet neue Karten, siehe `worker/AUSWERTUNG.md`.
+- **Stundenlauf ohne KI:** `supabase/functions/stundenlauf` prüft stündlich, ob es neue Karten gibt, startet nur dann den
+  Claude-Lauf und erledigt die eBay-Schritte. Einrichtung: Kopf der Funktion und `supabase/009_stundenlauf.sql`.
 
 ## Funktionen
 - Karte anlegen mit Foto Vorder- und Rückseite (Pflicht), Herkunft (Keine Angabe / Tausch / Kauf, Voreinstellung Keine Angabe), bei Kauf Preis, Datum, Foto vom Pack und vom Kassenbon.

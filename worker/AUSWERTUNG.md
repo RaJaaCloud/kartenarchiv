@@ -59,6 +59,8 @@ Die Fotos werden bewusst nicht nachbearbeitet (natürlicher Look), nur zugeschni
 5. `number_sort` aus der Kartennummer setzen, `status = 'bewertet'`, `question = null`.
 
 ## eBay: Karten einstellen (jeder Lauf)
+Sobald die Supabase-Funktion „stundenlauf“ läuft, erledigt sie diese Schritte ohne KI. Sagt der Auftrag des Laufs,
+dass die eBay-Schritte nicht auszuführen sind, diesen Abschnitt überspringen.
 `python3 -I worker/ebay.py einstellen` stellt alle Einzelkarten mit Verkaufsstatus „Wird eingestellt“ auf eBay ein
 (Sofortkauf oder Auktion, mit Fotos) und setzt sie auf „Online“ oder bei einem Problem auf „Fehler“ mit Grund.
 Danach `python3 -I worker/ebay.py beenden` (Angebote, bei denen der Haken entfernt wurde) und
